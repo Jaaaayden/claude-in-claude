@@ -13,7 +13,6 @@
     el.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
     return el;
   }
-  const cap = (s) => s[0].toUpperCase() + s.slice(1);
   const many = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
   // act: what the panel can ask for. See main.js.
@@ -40,7 +39,10 @@
     }
 
     function open(name, title, body, foot, key) {
-      if (!card) before = document.activeElement;
+      if (!card) {
+        before = document.activeElement;
+        hush(); // small windows have no room for both
+      }
       card = { name, key };
       cardSlot.replaceChildren(
         h('div', { class: 'head' }, h('h2', {}, title), h('button', { class: 'icon', 'aria-label': 'Close', title: 'Close (Esc)', onclick: close }, '\u00d7')),
@@ -88,10 +90,14 @@
     }
 
     // --- picked passages ---
-    function showTray(passages, lost, keys) {
+    const brief = (text) => {
+      const t = text.replace(/^```.*\n|\n```$/g, '');
+      return t.length > 160 ? t.slice(0, 160) + '\u2026' : t;
+    };
+    function showTray(passages, lost) {
       const list = passages.map((p, i) =>
         h('li', {},
-          h('q', {}, p.text.length > 160 ? p.text.slice(0, 160) + '\u2026' : p.text,
+          h('q', {}, brief(p.text),
             h('small', {}, lost[i] ? 'Not on the page right now' : p.path.join(' > ') || 'No heading above it')),
           h('button', { class: 'icon', 'aria-label': 'Remove passage ' + (i + 1), title: 'Remove', onclick: () => act.dropPassage(i) }, '\u00d7'))
       );

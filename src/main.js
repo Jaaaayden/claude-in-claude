@@ -84,7 +84,7 @@
     },
     showTray() {
       const hits = repaint();
-      panel.showTray(tray, hits.map((x) => x.status !== 'found'), keys);
+      panel.showTray(tray, hits.map((x) => x.status !== 'found'));
     },
 
     ask() {
