@@ -1,0 +1,83 @@
+// Serves the mock chat for https://claude.ai/* through Playwright routing, so nothing reaches the
+// real site and the manifest's real address match is used. Every message sent is recorded in `sent`.
+const fs = require('fs');
+const path = require('path');
+const { chats, answer } = require('./guide.js');
+
+const modules = path.join(__dirname, '../../node_modules');
+const imports = {};
+for (const m of ['state', 'view', 'model', 'transform', 'keymap', 'commands'].map((x) => 'prosemirror-' + x).concat('orderedmap', 'w3c-keyname')) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(modules, m, 'package.json')));
+  imports[m] = '/mock/lib/' + m + '/' + (pkg.module || pkg.main).replace(/^\.\//, '');
+}
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+
+const html = (flags) => `<!doctype html><html lang="en"${flags.dark ? ' data-mode="dark"' : ''}><head><meta charset="utf-8"><title>Claude</title>
+<link rel="stylesheet" href="/mock/lib/katex/dist/katex.min.css">
+<script>window.MOCK = ${JSON.stringify(flags)}</script>
+<script type="importmap">${JSON.stringify({ imports })}</script>
+<style>
+:root { --bg:#faf9f5; --ink:#1f1e1d; --line:#e3dfd3; --side:#f3f1ea; --field:#fff; }
+[data-mode=dark] { --bg:#262624; --ink:#ece9e0; --line:#44423c; --side:#1f1e1c; --field:#30302e; }
+* { box-sizing:border-box } [hidden] { display:none !important }
+body { margin:0; height:100vh; display:flex; font:16px/1.6 Georgia,serif; background:var(--bg); color:var(--ink); overflow:hidden }
+nav { width:230px; background:var(--side); border-right:1px solid var(--line); padding:14px; font:14px system-ui; display:flex; flex-direction:column; gap:10px }
+nav a { color:inherit; text-decoration:none }
+@media (max-width:800px) { nav { display:none } }
+main { flex:1; display:flex; flex-direction:column; min-width:0; position:relative }
+header { height:48px; display:flex; align-items:center; justify-content:space-between; padding:0 16px; font:600 14px system-ui; flex:none }
+#list { flex:1; overflow-y:auto; position:relative } .empty #list { flex:0 }
+#rows { position:relative; max-width:720px; margin:0 auto }
+.row { position:absolute; left:0; right:0; padding:10px 20px }
+.bubble { background:var(--side); border-radius:12px; padding:8px 14px; width:fit-content; max-width:85%; margin-left:auto; white-space:pre-wrap; overflow-wrap:anywhere } .bubble p { margin:0 }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+.tools button { font:12px system-ui; background:none; border:0; color:inherit; opacity:.6 }
+table { border-collapse:collapse } td,th { border:1px solid var(--line); padding:4px 12px }
+pre { background:var(--side); padding:12px; border-radius:8px; font-size:13px; overflow:auto }
+#hello { font-size:28px; text-align:center; margin:22vh 0 20px }
+fieldset { border:1px solid var(--line); background:var(--field); border-radius:16px; width:calc(100% - 32px); max-width:720px; margin:0 auto 16px; padding:12px; min-width:0 }
+.ProseMirror { outline:none; min-height:44px; max-height:260px; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere } .ProseMirror p { margin:0; min-height:1.6em }
+#send { float:right; border:0; border-radius:8px; background:#c6613f; color:#fff; width:34px; height:34px; font-size:18px }
+#reply { position:fixed; font:13px system-ui; background:var(--ink); color:var(--bg); border:0; border-radius:8px; padding:6px 12px }
+</style></head><body class="empty">
+<nav><b>Claude (mock)</b><a href="/new">New chat</a><a href="/chat/aaaa1111-study-guide">Math study guide</a></nav>
+<main><header><span id="title"></span><span>Share</span></header>
+<div id="hello" hidden>How can I help you today?</div>
+<div id="list"><div id="rows"></div></div>
+${flags.noBox ? '' : '<fieldset><div id="box"></div><button id="send" data-testid="chat-input-send" aria-label="Send message">&#8593;</button></fieldset>'}
+<button id="reply" hidden>Reply</button></main>
+<script type="module" src="/mock/page.js"></script></body></html>`;
+
+function makeSite() {
+  const site = { sent: [], requests: [], flags: {}, chats: structuredClone(chats) };
+  let n = 0;
+  const json = (route, body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+
+  site.handle = async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.protocol === 'chrome-extension:') return route.continue();
+    site.requests.push(req.method() + ' ' + url.pathname);
+    if (url.hostname !== 'claude.ai') return route.abort();
+    if (url.pathname === '/mock/send') {
+      const { id, text } = JSON.parse(req.postData());
+      site.sent.push(text);
+      const key = id || 'bbbb000' + ++n + '-side-question';
+      const chat = (site.chats[key] = site.chats[key] || { title: text.slice(0, 40).split('\n')[0], messages: [] });
+      const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      chat.messages.push({ role: 'user', html: '<p>' + safe + '</p>' }, { role: 'assistant', html: answer(text) });
+      return json(route, { id: key });
+    }
+    if (url.pathname.startsWith('/mock/chat/')) return json(route, site.chats[url.pathname.slice(11)] || { error: true });
+    if (url.pathname === '/mock/page.js') return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(__dirname, 'page.js')) });
+    if (url.pathname.startsWith('/mock/lib/')) {
+      const file = path.join(modules, url.pathname.slice(10));
+      return route.fulfill({ contentType: types[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
+    }
+    if (req.resourceType() !== 'document') return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ contentType: 'text/html', body: html(site.flags) });
+  };
+  return site;
+}
+
+module.exports = { makeSite };
