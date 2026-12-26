@@ -10,13 +10,15 @@ for (const m of ['state', 'view', 'model', 'transform', 'keymap', 'commands'].ma
   const pkg = JSON.parse(fs.readFileSync(path.join(modules, m, 'package.json')));
   imports[m] = '/mock/lib/' + m + '/' + (pkg.module || pkg.main).replace(/^\.\//, '');
 }
+// A strict policy, as large sites have: our panel must not depend on the page allowing its styles.
+const csp = "default-src 'self'; script-src 'self' 'nonce-m'; style-src-elem 'self' 'nonce-m'; style-src-attr 'unsafe-inline'";
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 
 const html = (flags) => `<!doctype html><html lang="en"${flags.dark ? ' data-mode="dark"' : ''}><head><meta charset="utf-8"><title>Claude</title>
 <link rel="stylesheet" href="/mock/lib/katex/dist/katex.min.css">
-<script>window.MOCK = ${JSON.stringify(flags)}</script>
-<script type="importmap">${JSON.stringify({ imports })}</script>
-<style>
+<script nonce="m">window.MOCK = ${JSON.stringify(flags)}</script>
+<script nonce="m" type="importmap">${JSON.stringify({ imports })}</script>
+<style nonce="m">
 :root { --bg:#faf9f5; --ink:#1f1e1d; --line:#e3dfd3; --side:#f3f1ea; --field:#fff; }
 [data-mode=dark] { --bg:#262624; --ink:#ece9e0; --line:#44423c; --side:#1f1e1c; --field:#30302e; }
 * { box-sizing:border-box } [hidden] { display:none !important }
@@ -75,7 +77,7 @@ function makeSite() {
       return route.fulfill({ contentType: types[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
     }
     if (req.resourceType() !== 'document') return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ contentType: 'text/html', body: html(site.flags) });
+    return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': csp }, body: html(site.flags) });
   };
   return site;
 }
