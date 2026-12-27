@@ -24,7 +24,7 @@ extension only opens chats and fills in message boxes.
 | Alt+S | Jumps between a side chat and its source passage |
 | Alt+J, Alt+K | Next and previous side chat |
 | Alt+1 to 9 | Opens the side chat with that number |
-| Alt+M | Shows or hides the list (the toolbar button does the same) |
+| Alt+M | Shows or hides the list (also in the toolbar popup) |
 | Alt+X | Closes or reopens the panel |
 
 They also work while you type in a side chat. Change them under List > Hotkeys.
