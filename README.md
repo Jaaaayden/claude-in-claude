@@ -1,46 +1,66 @@
 # Rabbit Hole
 
-Pick lines from a Claude answer, ask about them in a small side window, and keep a map of where you went.
-Example: from one study guide, open a window for algebra and one for geometry, then close each once it makes sense.
+Pick lines from a Claude answer, ask about them in a side chat beside the page, and jump back and forth.
+Example: from one study guide, open a side chat for algebra and one for geometry, then put each away once it makes sense.
 
-You press Send. The extension only opens windows and fills in the message box.
+The side chats are real claude.ai chats, so the model picker in the panel is Claude's own. You press Send. The
+extension only opens chats and fills in message boxes.
 
 ## Load it
 
 1. Open `chrome://extensions` and turn on Developer mode.
-2. Click "Load unpacked" and choose this folder.
+2. Click "Load unpacked" and choose this folder. Coming from 0.1: press the reload arrow on its card, and your map stays.
 3. Reload any claude.ai tab that was already open.
 
 ## Use it
 
 | Key | Does |
 |---|---|
-| Alt+A | Adds the selected text, e.g. one line from Algebra and one from Geometry |
-| Alt+Q | Asks one question about everything added, or about the selection |
-| Alt+M | Shows or hides the map (the toolbar button does the same) |
+| Alt+A | Picks the selected text, e.g. one line from Algebra and one from Geometry |
+| Alt+Q | Asks one question about everything picked, or about the selection, in a new side chat |
+| Alt+W | Adds it to a side chat that is already open, e.g. one more line for Geometry |
+| Alt+L | Links another side chat into this one: its passages, or its latest answer |
+| Alt+B | Brings the text selected in a side chat back to the main chat's message box |
+| Alt+S | Jumps between a side chat and its source passage |
+| Alt+J, Alt+K | Next and previous side chat |
+| Alt+1 to 9 | Opens the side chat with that number |
+| Alt+M | Shows or hides the list (the toolbar button does the same) |
+| Alt+X | Closes or reopens the panel |
 
-In the map: arrows move, Enter goes to a window or reopens it, J jumps to the source passage, U marks it understood
-and closes the window, Del twice removes it from the map (the chat itself stays on claude.ai).
+They also work while you type in a side chat. Change them under List > Hotkeys.
 
-Change the three hotkeys under Map > Hotkeys.
+- **Markers**: a number beside each source passage opens its side chat; point at it to see the question.
+- **Panel**: drag its left edge to resize. The path above the chat, e.g. Guide > Algebra > Half of b, goes up a level.
+- **List**: the side chats of the conversation on screen. "All conversations" shows every one, with search.
+- **In the list**: arrows move, Enter opens, J goes to the source, U marks it understood, Del twice removes it (the
+  chat itself stays on claude.ai).
 
 ## When claude.ai changes
 
-Map > "Check this page" lists what was found and what was not. Fix the line in `src/selectors.js`, then reload the
-extension and the page. **No selector has been checked on the real site yet.**
+List > "Check this page" shows what was found and what was not. Fix the line in `src/selectors.js`, then reload the
+extension and the page. The date beside each entry says when it was last seen on the real site.
+
+If claude.ai ever refuses to load inside a frame, side chats open in small windows instead.
 
 ## Permissions
 
-- `storage`: keeps the map, picked passages and hotkeys on this computer.
-- `https://claude.ai/*` (content script): reads the passages you pick and fills the message box.
+- `storage`: keeps the map, picked passages, hotkeys and panel width on this computer.
+- `https://claude.ai/*` (content script): reads the passages you pick and fills the message box. It also runs in
+  frames, for the chats in the panel; in any other frame it does nothing.
 
 ## Limits
 
 - Text only: images and files are not carried along.
-- Text inside an embedded frame, such as some artifacts, cannot be picked.
-- An incognito chat has no saved address, so it cannot be reopened.
+- Side chats show up in Claude's own Recents.
+- Three side chats stay loaded; an older one loads again when you open it.
 - A passage that changed, or that appears twice, is reported and not jumped to.
-- The panel can cover part of an answer in a small window; Esc closes it.
+- An unsent question is stored and taken out of the box when its side chat is put away, because claude.ai would show
+  it in your next new chat. Text of your own is never taken out.
+
+## For other parts of the extension
+
+`src/lib/usage.js` documents what is stored about each side chat (time, seed length, context mode, model) and how to
+read it: `RH.usageRows(tree)`.
 
 ## Tests
 
