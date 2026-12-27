@@ -1,4 +1,5 @@
-// Builds the text placed in the new window's message box.
+// Builds every text that goes into a message box: a new side chat's question, passages added later,
+// links between side chats, and takeaways for the main chat.
 (function (root, make) {
   const dep = typeof module === 'object' && module.exports ? require('./read.js') : root.RH;
   const api = make(dep);
@@ -18,15 +19,17 @@
     return kept;
   }
 
-  // passages: [{ text, path: [headings], section, answer }]
+  // passages: [{ text, path: [headings], section, answer, chat }]
+  // from: the chat's name. When passages come from several chats, each names its own (`chat`).
   function buildSeed({ subject, question, passages, mode, from }) {
     const q = (question || '').trim() || 'Please explain this.';
     const one = passages.length === 1;
     const lines = [(subject ? subject.trim() + ': ' : '') + q];
-    const source = from ? ' of another chat, "' + from + '"' : ' of another chat';
+    const several = new Set(passages.map((p) => p.chat || from)).size > 1;
+    const source = several ? ' of other chats' : from ? ' of another chat, "' + from + '"' : ' of another chat';
     lines.push(one ? 'This is about a passage' + source + ':' : 'This is about ' + passages.length + ' passages' + source + ':');
     passages.forEach((p, i) => {
-      const where = (p.path || []).join(' > ');
+      const where = [several ? p.chat || from : '', ...(p.path || [])].filter(Boolean).join(' > ');
       const label = [one ? '' : '[' + (i + 1) + ']', where].filter(Boolean).join(' ');
       lines.push((label ? label + '\n' : '') + read.quoteLines(p.text));
     });
@@ -47,6 +50,27 @@
     return lines.join('\n\n').trim();
   }
 
+  // Passages added to a side chat that is already open.
+  function buildAddition(passages, from) {
+    const lines = [passages.length === 1 ? 'Here is another passage to consider:' : 'Here are ' + passages.length + ' more passages to consider:'];
+    passages.forEach((p, i) => {
+      const where = [p.chat || from, ...(p.path || [])].filter(Boolean).join(' > ');
+      lines.push([passages.length === 1 ? '' : '[' + (i + 1) + ']', where].filter(Boolean).join(' ') + '\n' + read.quoteLines(p.text));
+    });
+    return lines.join('\n\n').trim();
+  }
+
+  // Another side chat brought into this one. answer: its latest answer, or null to bring its passages.
+  function buildLink({ subject, question, passages, answer }) {
+    const name = 'my side chat "' + (subject || 'Untitled') + '"' + (question ? ' (' + question + ')' : '');
+    if (answer) return 'For context, the latest answer in ' + name + ':\n\n' + read.quoteLines(answer);
+    const what = passages.length === 1 ? 'the passage' : 'the ' + passages.length + ' passages';
+    return ['For context, ' + what + ' behind ' + name + ':', ...passages.map((p) => ((p.path || []).join(' > ') + '\n' + read.quoteLines(p.text)).trim())].join('\n\n');
+  }
+
+  // A takeaway for the main chat's message box.
+  const buildTakeaway = (subject, text) => 'From my side chat "' + (subject || 'Untitled') + '":\n\n' + read.quoteLines(text);
+
   const words = (s) => (s.match(/\S+/g) || []).length;
 
   // Is `message` the seed, perhaps edited before it was sent? Compares longer words only, since the
@@ -61,5 +85,5 @@
     return hit / want.size >= 0.3;
   }
 
-  return { SEED_MODES: MODES, buildSeed, wordCount: words, looksLikeSeed };
+  return { SEED_MODES: MODES, buildSeed, buildAddition, buildLink, buildTakeaway, wordCount: words, looksLikeSeed };
 });

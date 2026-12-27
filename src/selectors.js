@@ -1,16 +1,17 @@
 // Everything Rabbit Hole assumes about claude.ai's page. Fix a broken item here, nowhere else.
 //
-// NONE of these was checked on the real site by us (verified: false). "seen" says where a name came
-// from. For each item the options are tried in order and the first one that matches anything wins.
-// Map panel > "Check this page" shows which options match right now.
+// verified: the day option 1 was seen on the real, signed-in site, or false. "seen" says where the
+// other names came from. When claude.ai changes, put the new name first and its date there. For each item the options are
+// tried in order and the first one that matches anything wins.
+// List > "Check this page" shows which options match right now.
 (function (root) {
   const RH = (root.RH = root.RH || {});
 
   RH.SELECTORS = {
     messageBox: {
       what: 'Message box',
-      verified: false,
-      seen: 'option 1: notes of another extension author, Oct 2026',
+      verified: '2026-12-27',
+      seen: 'option 1 live; the rest are guesses',
       css: [
         '[data-testid="chat-input"][contenteditable="true"]',
         '[data-testid="chat-input"] [contenteditable="true"]',
@@ -23,8 +24,8 @@
     },
     assistantMessage: {
       what: "Claude's answers",
-      verified: false,
-      seen: 'options 1 and 2: notes of another extension author, Oct 2026',
+      verified: '2026-12-27',
+      seen: 'option 1 live, also with data-turn-key; the rest from other extensions',
       css: [
         '[data-testid="assistant-message"]',
         '.font-claude-response',
@@ -35,8 +36,8 @@
     },
     userMessage: {
       what: 'Your messages',
-      verified: false,
-      seen: 'option 1: notes of another extension author, Oct 2026',
+      verified: '2026-12-27',
+      seen: 'option 1 live; the rest are guesses',
       css: ['[data-testid="user-message"]', '[data-perf-row="human"]', '.font-user-message'],
     },
     composer: {
@@ -47,17 +48,61 @@
     },
     sendButton: {
       what: 'Send button (kept uncovered, never pressed)',
-      verified: false,
-      seen: 'option 1: notes of another extension author, Oct 2026',
+      verified: '2026-12-27',
+      seen: 'option 1 live, there only while the box holds text',
       css: ['[data-testid="chat-input-send"]', 'button[aria-label*="Send" i]'],
+    },
+    modelPicker: {
+      what: 'Model picker (only its text is read)',
+      verified: '2026-12-27',
+      seen: 'option 1 live, labelled "Model: Opus 5.6 High"; the rest are guesses',
+      css: [
+        '[data-testid="model-selector-dropdown"]',
+        'button[data-testid*="model" i]',
+        'button[aria-label*="model" i]',
+        'button[aria-haspopup="menu"]:is([id*="model" i], [class*="model" i])',
+      ],
+    },
+    answering: {
+      what: 'Claude is answering (absent otherwise)',
+      absent: true,
+      verified: '2026-12-27',
+      seen: 'all three live, from 0.8 s after Send to the end',
+      css: ['[data-testid="assistant-message"][data-is-streaming="true"]', '[data-testid="chat-input-stop"]', 'button[aria-label^="Stop" i]'],
+    },
+    column: {
+      what: 'Chat column (slides aside when the panel opens)',
+      verified: false,
+      seen: 'guess',
+      css: ['main', '#main-content', '[role="main"]'],
     },
     darkMode: {
       what: 'Dark mode mark (absent in light mode; the page colour is used first)',
+      absent: true,
       verified: false,
       seen: 'guess',
       css: ['html[data-mode="dark"]', 'html.dark', 'html[data-theme="dark"]'],
     },
   };
+
+  // Hidden inside our panel, where a second sidebar only takes room. Every option is applied, never to
+  // anything that holds the message box, the model picker or an answer.
+  RH.HIDE_IN_PANEL = {
+    what: 'Sidebar and its button',
+    verified: '2026-12-27',
+    seen: 'option 1 live. The sidebar itself was 0 wide in a 420 px frame, so the rest only matter in a wide panel',
+    css: [
+      '[data-testid="sidebar-compact-trigger"]',
+      'nav[aria-label="Sidebar" i]',
+      '[data-testid="sidebar"]',
+      'nav:has(a[href="/new"])',
+      'aside:has(a[href="/new"])',
+    ],
+    keep: ['[contenteditable="true"]', '[data-testid="model-selector-dropdown"]', '[data-testid="assistant-message"]', 'main'],
+  };
+
+  // The first line of every answer, for screen readers only: "Claude responded: ..." (live, 2026-12-27).
+  RH.HIDDEN_LEAD = /^\s*(?:Claude responded|You said)\b/i;
 
   // The address of a saved chat, and of a new one.
   RH.CHAT_PATH = /^\/(?:chat|task|cowork|project\/[\w-]+\/chat)\/[\w-]{8,}/;

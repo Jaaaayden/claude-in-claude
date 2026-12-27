@@ -1,12 +1,31 @@
-// The map: chats and the side questions ("holes") opened from them. Plain data in, plain data out.
-//   node: { id, parent, subject, question, mode, passages, url, seed, understood, at }
-//   A node without a parent is an ordinary chat that holes were opened from.
+// The map: chats and the side chats opened from them. Plain data in, plain data out.
+//   node: { id, parent, subject, question, mode, passages, url, seed, understood, at, usage }
+//   passage: { anchor, role, text, path, scroll, in }   in: id of the chat it was picked from
+//   A node without a parent is an ordinary chat that side chats were opened from.
+//   seed: text for the message box, as last edited, kept until the chat is sent. usage: see usage.js.
+//   tree.old: seeds of removed side chats that were never sent. claude.ai may still hold them as a draft.
 (function (root, make) {
-  const api = make();
+  const dep = typeof module === 'object' && module.exports ? require('./usage.js') : root.RH;
+  const api = make(dep);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RH = Object.assign(root.RH || {}, api);
-})(globalThis, function () {
-  const emptyTree = () => ({ v: 1, next: 1, nodes: {} });
+})(globalThis, function ({ newUsage }) {
+  const emptyTree = () => ({ v: 2, next: 1, nodes: {} });
+
+  // Version 0.1 stored v: 1, with neither `usage` nor `in`. Safe to run on any tree, any number of times.
+  function migrateTree(tree) {
+    if (!tree || !tree.nodes) return emptyTree();
+    if (tree.v >= 2) return tree;
+    const nodes = {};
+    for (const [id, n] of Object.entries(tree.nodes)) {
+      nodes[id] = !n.parent ? n : {
+        ...n,
+        passages: (n.passages || []).map((p) => ({ ...p, in: p.in || n.parent })),
+        usage: n.usage || newUsage({ at: n.at, mode: n.mode, seed: n.seed || null }),
+      };
+    }
+    return { ...tree, v: 2, nodes };
+  }
 
   function addNode(tree, fields) {
     const id = 'n' + tree.next;
@@ -21,35 +40,70 @@
 
   const childrenOf = (tree, id) => Object.values(tree.nodes).filter((n) => n.parent === id);
 
+  // Also drops an ordinary chat that has no side chats left.
   function removeNode(tree, id) {
     const nodes = { ...tree.nodes };
+    const top = rootOf(tree, id);
     (function drop(x) {
       childrenOf(tree, x).forEach((c) => drop(c.id));
       delete nodes[x];
     })(id);
-    return { ...tree, nodes };
+    if (nodes[top] && !Object.values(nodes).some((n) => n.parent === top)) delete nodes[top];
+    const gone = Object.values(tree.nodes).filter((n) => !nodes[n.id] && !n.url && n.seed).map((n) => n.seed);
+    return { ...tree, nodes, ...(gone.length ? { old: [...(tree.old || []), ...gone].slice(-20) } : {}) };
   }
 
-  function rootOf(tree, id) {
-    let n = tree.nodes[id];
-    while (n && n.parent && tree.nodes[n.parent]) n = tree.nodes[n.parent];
-    return n ? n.id : null;
+  // Every text of ours that may sit unsent in a new chat's box, except the one of side chat `id`.
+  const strays = (tree, id) => [
+    ...Object.values(tree.nodes).filter((n) => n.id !== id && n.parent && !n.url && n.seed).map((n) => n.seed),
+    ...(tree.old || []),
+  ];
+
+  // From the top chat down to this one.
+  function pathOf(tree, id) {
+    const path = [];
+    for (let n = tree.nodes[id]; n && !path.includes(n); n = tree.nodes[n.parent]) path.unshift(n);
+    return path;
+  }
+  const rootOf = (tree, id) => (pathOf(tree, id)[0] || { id: null }).id;
+  const isUnder = (tree, id, top) => id !== top && pathOf(tree, id).some((n) => n.id === top);
+
+  // '2' for the second side chat of a chat, '2.1' for the first one opened from that.
+  // Counts from `top` down. Finished ones keep their number, so numbers do not shift.
+  function numberOf(tree, id, top) {
+    const path = pathOf(tree, id).map((n) => n.id);
+    const at = path.indexOf(top);
+    return path.slice(at < 0 ? 1 : at + 1)
+      .map((x) => childrenOf(tree, tree.nodes[x].parent).findIndex((n) => n.id === x) + 1)
+      .join('.');
   }
 
-  // open: a set of ids whose window is open now. That is never stored, so a restart cannot leave it wrong.
-  const stateOf = (node, open) => (node.understood ? 'understood' : open.has(node.id) ? 'open' : 'closed');
-
-  // Depth-first rows for display, oldest first. rootId limits them to one chat.
-  function rowsOf(tree, open, rootId) {
+  // Every side chat under `top`, depth first and oldest first: [{ ...node, depth, n }].
+  function sideChats(tree, top) {
     const rows = [];
-    const visit = (n, depth) => {
-      rows.push({ ...n, depth, state: stateOf(n, open) });
-      childrenOf(tree, n.id).forEach((c) => visit(c, depth + 1));
-    };
-    Object.values(tree.nodes)
-      .filter((n) => (rootId ? n.id === rootId : !n.parent || !tree.nodes[n.parent]))
-      .forEach((n) => visit(n, 0));
+    (function visit(id, depth) {
+      childrenOf(tree, id).forEach((n) => {
+        rows.push({ ...n, depth, n: numberOf(tree, n.id, top) });
+        visit(n.id, depth + 1);
+      });
+    })(top, 0);
     return rows;
+  }
+
+  // Every conversation with its side chats, the newest activity first. words: only rows that hold all
+  // of them, e.g. 'algebra square'. A conversation whose own title matches keeps all its rows.
+  function groupsOf(tree, words = '') {
+    const want = words.toLowerCase().split(/\s+/).filter(Boolean);
+    const holds = (text) => want.every((w) => text.toLowerCase().includes(w));
+    return Object.values(tree.nodes)
+      .filter((n) => !n.parent || !tree.nodes[n.parent])
+      .map((chat) => {
+        const all = sideChats(tree, chat.id);
+        const rows = holds(chat.subject) ? all : all.filter((r) => holds([chat.subject, r.subject, r.question, ...r.passages.map((p) => p.text)].join(' ')));
+        return { chat, rows, last: Math.max(...all.map((r) => r.at || 0), 0) };
+      })
+      .filter((g) => g.rows.length)
+      .sort((a, b) => b.last - a.last);
   }
 
   // '/chat/<id>' for a saved chat, null for a new or any other page.
@@ -65,5 +119,5 @@
   const nodeByKey = (tree, key, pattern) =>
     (key && Object.values(tree.nodes).find((n) => n.url && chatKey(n.url, pattern) === key)) || null;
 
-  return { emptyTree, addNode, editNode, removeNode, childrenOf, rootOf, stateOf, rowsOf, chatKey, nodeByKey };
+  return { emptyTree, migrateTree, addNode, editNode, removeNode, strays, childrenOf, pathOf, rootOf, isUnder, numberOf, sideChats, groupsOf, chatKey, nodeByKey };
 });

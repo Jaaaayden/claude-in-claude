@@ -1,0 +1,84 @@
+// A claude.ai page inside our panel. It hides what the page around it already shows, passes our
+// hotkeys up, draws markers for side chats opened from here, and tells main.js when something changed.
+(function () {
+  const RH = globalThis.RH;
+  if (RH.ROLE !== 'side') return;
+  const page = RH.page;
+  const el = frameElement;
+  const hub = () => {
+    try {
+      return top.RH && top.RH.hub; // gone if the extension was reloaded around us
+    } catch {
+      return null;
+    }
+  };
+
+  const keep = RH.HIDE_IN_PANEL.keep.join(', ');
+  const tidy = () =>
+    page.style(RH.HIDE_IN_PANEL.css.map((css) => `:is(${css}):not(:has(${keep}), ${keep}) { display: none !important; }`).join('\n'));
+
+  const host = document.createElement(RH.HOST);
+  const shadow = host.attachShadow({ mode: 'open' });
+  const css = new CSSStyleSheet();
+  css.replaceSync(':host { all: initial; }' + RH.MARKS_STYLE);
+  shadow.adoptedStyleSheets = [css];
+  const marks = RH.makeMarks(shadow, (id, r) => {
+    const at = el.getBoundingClientRect();
+    const h = hub();
+    if (h) h.openFrom(id, { left: at.left + r.left, top: at.top + r.top, width: r.width, height: r.height });
+  });
+
+  RH.side = {
+    page,
+    marks,
+    url: () => location.href,
+    // Ready to type, or to scroll if there is no message box yet.
+    focus() {
+      window.focus();
+      const box = page.messageBox();
+      if (box) box.focus({ preventScroll: true });
+    },
+  };
+
+  // On window, at document_start, so this runs before the page's own shortcuts.
+  let warm = false;
+  addEventListener('keydown', (e) => {
+    if (!e.isTrusted) return;
+    if (!e.repeat) warm = true;
+    // Enter still held down from the question card must not send what was just put in the box.
+    if (e.key === 'Enter' && e.repeat && !warm) {
+      e.preventDefault();
+      return e.stopImmediatePropagation();
+    }
+    const h = hub();
+    if (!h || !h.press(RH.keyName(e), el, e.repeat)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  addEventListener('pointerdown', () => (warm = true), true);
+
+  let due = 0;
+  function changed() {
+    if (due) return;
+    due = setTimeout(() => {
+      due = 0;
+      const h = hub();
+      if (!h) return watcher.disconnect();
+      tidy();
+      h.stir(el);
+      marks.refresh();
+    }, 250);
+  }
+  const watcher = new MutationObserver(changed);
+
+  function start() {
+    tidy();
+    document.documentElement.append(host);
+    watcher.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-is-streaming', 'aria-label'] });
+    if (globalThis.navigation) navigation.addEventListener('currententrychange', changed);
+    const h = hub();
+    if (h) h.ready(el, RH.side);
+  }
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+})();

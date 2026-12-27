@@ -63,3 +63,13 @@ test('the study guide has its three sections', () => {
   assert.deepEqual(flat.headings.map((h) => h.title), ['Algebra', 'Geometry', 'Calculus']);
   assert.ok(flat.text.includes('$$a^2 + b^2 = c^2$$'));
 });
+
+test('one given element is left out, e.g. the hidden first line of an answer', () => {
+  const el = parse('<h2 class="x">Claude responded: Hello</h2><h3>Hello</h3><p>World</p>');
+  const lead = el.childNodes[0];
+  assert.equal(toText(el, lead), '### Hello\n\nWorld');
+  const flat = flatten(el, lead);
+  assert.equal(flat.text.trim(), 'Hello World');
+  assert.deepEqual(flat.headings.map((x) => x.title), ['Hello']);
+  assert.ok(toText(el).includes('Claude responded'), 'and only when asked');
+});

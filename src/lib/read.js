@@ -28,7 +28,9 @@
   }
 
   // Comments, buttons, hidden labels for screen readers, and editable areas are not part of an answer.
+  let omit = null; // one more element to leave out, given by the caller
   function skipped(n) {
+    if (n === omit) return true;
     if (n.nodeType === 3 || n.nodeType === 11) return false;
     if (n.nodeType !== 1) return true;
     if (SKIP.has(tagOf(n)) || attr(n, 'contenteditable') === 'true') return true;
@@ -171,7 +173,18 @@
   const fence = (code, lang) => '```' + (lang || '') + '\n' + code.replace(/\n+$/, '') + '\n```';
   const quote = (t) => indent(t, '> ', '> ').replace(/^> $/gm, '>');
 
-  function toText(node) {
+  function without(el, work) {
+    omit = el || null;
+    try {
+      return work();
+    } finally {
+      omit = null;
+    }
+  }
+
+  // leave: an element inside `node` that is not part of the answer, or nothing.
+  const toText = (node, leave) => without(leave, () => markdown(node));
+  function markdown(node) {
     if (node.nodeType === 1 && isMath(node)) return mathText(node).text;
     if (node.nodeType === 1 && BLOCK.has(tagOf(node))) return block(node).join('\n\n');
     return blocks(node).join('\n\n');
@@ -183,7 +196,8 @@
   //   segs: [{ node, atomic, from, to, offs }]  text.slice(from, to) came from this node, and
   //         offs[i] is the offset in the node of character from + i. Formulas are atomic.
   //   headings: [{ level, from, to, title }]
-  function flatten(rootNode) {
+  const flatten = (rootNode, leave) => without(leave, () => flat(rootNode));
+  function flat(rootNode) {
     const parts = [];
     let len = 0;
     let space = true; // at the start, and after a space: swallow the next one

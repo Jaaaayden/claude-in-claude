@@ -1,31 +1,49 @@
 {
   "manifest_version": 3,
   "name": "Rabbit Hole",
-  "version": "0.1.0",
-  "description": "Ask side questions about chosen passages of a Claude answer, each in its own window.",
+  "version": "0.2.0",
+  "description": "Ask side questions about chosen passages of a Claude answer, each in its own chat beside the page.",
   "minimum_chrome_version": "116",
   "permissions": ["storage"],
-  "background": { "service_worker": "src/background.js" },
-  "action": { "default_title": "Rabbit Hole: show the map" },
-  "icons": { "128": "icons/128.png" },
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "action": {
+    "default_title": "Rabbit Hole: show the side chats"
+  },
+  "icons": {
+    "128": "icons/128.png"
+  },
   "content_scripts": [
     {
-      "matches": ["https://claude.ai/*"],
+      "matches": [
+        "https://claude.ai/*"
+      ],
       "run_at": "document_start",
-      "css": ["src/highlight.css"],
+      "css": [
+        "src/highlight.css"
+      ],
       "js": [
+        "src/role.js",
         "src/selectors.js",
         "src/lib/read.js",
         "src/lib/anchor.js",
         "src/lib/seed.js",
+        "src/lib/draft.js",
+        "src/lib/usage.js",
         "src/lib/tree.js",
         "src/lib/place.js",
         "src/lib/keys.js",
+        "src/motion.js",
         "src/page.js",
+        "src/marks.js",
+        "src/frame.js",
         "src/style.js",
         "src/ui.js",
+        "src/panel.js",
         "src/main.js"
-      ]
+      ],
+      "all_frames": true
     }
   ]
 }

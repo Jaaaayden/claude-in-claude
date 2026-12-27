@@ -1,21 +1,24 @@
-// Owns the map and the windows. Talks only to our own content script: no requests to claude.ai.
-importScripts('selectors.js', 'lib/tree.js', 'lib/place.js');
+// Owns the map, and knows which tab shows which chat. Talks only to our own content script: no
+// requests to claude.ai. Side chats in the panel are run by main.js; this file only stores them.
+importScripts('selectors.js', 'lib/usage.js', 'lib/tree.js', 'lib/place.js');
 const RH = globalThis.RH;
 
-// tree lives in storage.local. Which tab shows which node lives in storage.session, which Chrome
-// empties when it quits, so tab numbers from an earlier run can never be mistaken for current ones.
-//   tabs: { nodeId: { tab, window } }    jumps: { tabId: nodeId }
+// tree lives in storage.local. The rest lives in storage.session, which Chrome empties when it quits,
+// so tab numbers from an earlier run can never be mistaken for current ones.
+//   tabs:   { nodeId: { tab, window, popped } }   popped: we opened it as a window of its own
+//   todo:   { tabId: { id, then, i } }            what to do once that tab has loaded: open or jump
+//   panels: { tabId: { self, id, open } }         the panel, so that a reload brings it back
 async function load() {
-  const [{ tree }, { tabs, jumps }] = await Promise.all([
+  const [{ tree }, { tabs, todo, panels }] = await Promise.all([
     chrome.storage.local.get('tree'),
-    chrome.storage.session.get(['tabs', 'jumps']),
+    chrome.storage.session.get(['tabs', 'todo', 'panels']),
   ]);
-  return { tree: tree || RH.emptyTree(), tabs: tabs || {}, jumps: jumps || {} };
+  return { tree: RH.migrateTree(tree), tabs: tabs || {}, todo: todo || {}, panels: panels || {} };
 }
 
 // `rev` changes on every save, so content scripts hear about changes to open windows too.
 async function save(s) {
-  await chrome.storage.session.set({ tabs: s.tabs, jumps: s.jumps });
+  await chrome.storage.session.set({ tabs: s.tabs, todo: s.todo, panels: s.panels });
   await chrome.storage.local.set({ tree: s.tree, rev: Date.now() + Math.random() });
 }
 
@@ -28,17 +31,23 @@ function exclusive(work) {
 }
 
 const keyOf = (url) => RH.chatKey(url || '', RH.CHAT_PATH);
+const addressOf = (url) => keyOf(url) && RH.CHAT_ORIGIN + keyOf(url);
 const nodeOfTab = (s, tab) => Object.keys(s.tabs).find((id) => s.tabs[id].tab === tab && s.tree.nodes[id]) || null;
+const tell = (tab, m) => chrome.tabs.sendMessage(tab, m, { frameId: 0 });
 
-function bind(s, id, tab) {
-  for (const other in s.tabs) if (s.tabs[other].tab === tab.id) delete s.tabs[other];
-  if (id) s.tabs[id] = { tab: tab.id, window: tab.windowId };
+function bind(s, id, tab, popped) {
+  let was = false;
+  for (const other in s.tabs) {
+    if (s.tabs[other].tab !== tab.id) continue;
+    was = was || !!s.tabs[other].popped;
+    delete s.tabs[other];
+  }
+  if (id) s.tabs[id] = { tab: tab.id, window: tab.windowId, popped: popped || was };
 }
 
 // Which node does this tab show, given its address?
 function identify(s, tab, url) {
-  const key = keyOf(url);
-  const saved = RH.nodeByKey(s.tree, key, RH.CHAT_PATH);
+  const saved = RH.nodeByKey(s.tree, keyOf(url), RH.CHAT_PATH);
   if (saved) return saved.id;
   const id = nodeOfTab(s, tab.id);
   return id && !s.tree.nodes[id].url ? id : null;
@@ -67,7 +76,7 @@ async function showing(s, id) {
   }
   if (tab.discarded || tab.status === 'loading') return true;
   try {
-    const { url } = await chrome.tabs.sendMessage(at.tab, { op: 'where' });
+    const { url } = await tell(at.tab, { op: 'where' });
     const want = keyOf(s.tree.nodes[id].url);
     return !want || keyOf(url) === want;
   } catch {
@@ -82,8 +91,7 @@ async function bringForward(at) {
 
 async function newWindow(s, url, fromTab, screen) {
   const from = await chrome.windows.get(fromTab.windowId);
-  const holes = Object.keys(s.tabs).filter((id) => s.tree.nodes[id] && s.tree.nodes[id].parent).length;
-  const spot = screen ? RH.placeWindow(from, screen, holes) : {};
+  const spot = screen ? RH.placeWindow(from, screen, Object.values(s.tabs).filter((t) => t.popped).length) : {};
   const make = (where) => chrome.windows.create({ url, type: 'popup', focused: true, ...where });
   let win;
   try {
@@ -91,23 +99,7 @@ async function newWindow(s, url, fromTab, screen) {
   } catch {
     win = await make({ width: 560, height: 800 }); // Chrome refused the position
   }
-  return { tab: win.tabs[0].id, window: win.id };
-}
-
-async function show(s, id, sender, screen) {
-  if (await showing(s, id)) {
-    await bringForward(s.tabs[id]);
-    return;
-  }
-  const node = s.tree.nodes[id];
-  if (!node.url && !node.seed) throw new Error('That chat was never saved, so it cannot be opened again');
-  const at = await newWindow(s, node.url || RH.NEW_CHAT_URL, sender.tab, screen);
-  bind(s, id, { id: at.tab, windowId: at.window });
-}
-
-function view(s, sender, url) {
-  const self = sender.tab ? identify(s, sender.tab, url) : null;
-  return { tree: s.tree, open: Object.keys(s.tabs), self };
+  return { id: win.tabs[0].id, windowId: win.id };
 }
 
 const ops = {
@@ -116,69 +108,125 @@ const ops = {
     const id = identify(s, sender.tab, m.url);
     bind(s, id, sender.tab);
     const node = id && s.tree.nodes[id];
-    const out = { self: id };
+    const out = {};
     if (node && !node.url && keyOf(m.url)) {
-      // An ordinary chat got its address. A hole is linked only once its page shows our text.
-      if (!node.parent) s.tree = RH.editNode(s.tree, id, { url: RH.CHAT_ORIGIN + keyOf(m.url) });
+      // An ordinary chat got its address. A side chat is linked only once its page shows our text.
+      if (!node.parent) s.tree = RH.editNode(s.tree, id, { url: addressOf(m.url) });
       else out.check = node.seed;
     } else if (node && node.parent && !node.url && node.seed) {
-      out.fill = { seed: node.seed, subject: node.subject, question: node.question };
+      out.fill = { seed: node.seed, subject: node.subject };
     }
-    if (s.jumps[sender.tab.id]) {
-      out.jump = s.tree.nodes[s.jumps[sender.tab.id]] || null;
-      delete s.jumps[sender.tab.id];
+    const tab = sender.tab.id;
+    if (s.todo[tab]) {
+      out.todo = s.todo[tab];
+      delete s.todo[tab];
     }
-    return out;
-  },
-
-  async link(s, m, sender) {
-    const key = keyOf(m.url);
-    if (!m.ok || !key) return bind(s, null, sender.tab);
-    s.tree = RH.editNode(s.tree, m.id, { url: RH.CHAT_ORIGIN + key, seed: undefined });
+    if (id && s.panels[tab] && s.panels[tab].self === id) out.panel = s.panels[tab];
+    return { ...out, ...view(s, id) };
   },
 
   async view(s, m, sender) {
     await dropClosedTabs(s);
-    return view(s, sender, m.url);
+    return view(s, identify(s, sender.tab, m.url));
   },
 
+  // A new side chat. parent: the chat its passages came from, null for the page that asks.
   async open(s, m, sender) {
-    let parent = identify(s, sender.tab, m.url);
+    let parent = m.parent || identify(s, sender.tab, m.url);
     if (!parent) {
-      const made = RH.addNode(s.tree, { subject: m.title, url: keyOf(m.url) && RH.CHAT_ORIGIN + keyOf(m.url), at: Date.now() });
+      const made = RH.addNode(s.tree, { subject: m.title, url: addressOf(m.url), at: Date.now() });
       s.tree = made.tree;
       parent = made.id;
       bind(s, parent, sender.tab);
     }
-    const { subject, question, mode, passages, seed } = m;
-    const made = RH.addNode(s.tree, { parent, subject, question, mode, passages, seed, at: Date.now() });
+    const { subject, question, mode, seed, mainModel } = m;
+    const passages = m.passages.map((p) => ({ ...p, in: p.in || parent }));
+    const at = Date.now();
+    const made = RH.addNode(s.tree, { parent, subject, question, mode, passages, seed, at, usage: RH.newUsage({ at, mode, seed, mainModel }) });
     s.tree = made.tree;
-    const at = await newWindow(s, RH.NEW_CHAT_URL, sender.tab, m.screen);
-    bind(s, made.id, { id: at.tab, windowId: at.window });
     return { id: made.id };
   },
 
-  async show(s, m, sender) {
-    s.tree = RH.editNode(s.tree, m.id, { understood: false });
-    await show(s, m.id, sender, m.screen);
+  // The side chat was sent, and its page shows our text (ok), or it is something else.
+  async link(s, m, sender) {
+    const url = addressOf(m.url);
+    if (m.ok && url) s.tree = RH.editNode(s.tree, m.id, { url, seed: undefined });
+    else if (!m.framed) bind(s, null, sender.tab);
   },
 
-  async jump(s, m, sender) {
+  // Small facts: { model } | { seed } | { understood }
+  async note(s, m) {
     const node = s.tree.nodes[m.id];
-    const parent = node && node.parent && s.tree.nodes[node.parent];
-    if (!parent) throw new Error('This chat has no source passage');
-    const live = await showing(s, parent.id);
-    await show(s, parent.id, sender, m.screen);
-    const { tab } = s.tabs[parent.id];
-    if (live) {
+    if (!node) return;
+    if (m.model) s.tree = RH.editNode(s.tree, m.id, { usage: RH.withModel(node.usage || RH.newUsage({ at: node.at, mode: node.mode }), m.model) });
+    for (const f of ['seed', 'understood']) if (f in m) s.tree = RH.editNode(s.tree, m.id, { [f]: m[f] });
+  },
+
+  // Passages or a link went into a side chat's message box. text: what was put there.
+  async added(s, m) {
+    const node = s.tree.nodes[m.id];
+    if (!node) return;
+    const more = m.passages.filter((p) => !node.passages.some((q) => q.in === p.in && q.anchor.quote === p.anchor.quote));
+    s.tree = RH.editNode(s.tree, m.id, {
+      passages: [...node.passages, ...more],
+      usage: RH.withAdded(node.usage || RH.newUsage({ at: node.at, mode: node.mode }), m.text),
+      ...(node.url ? {} : { seed: (node.seed || '') + '\n\n' + m.text }),
+    });
+  },
+
+  // A window of its own for a side chat, or the one it already has.
+  async pop(s, m, sender) {
+    if (s.tabs[m.id] && s.tabs[m.id].popped && (await showing(s, m.id))) return bringForward(s.tabs[m.id]);
+    const node = s.tree.nodes[m.id];
+    if (!node.url && !node.seed) throw new Error('That chat was never saved, so it cannot be opened again');
+    s.tree = RH.editNode(s.tree, m.id, { understood: false });
+    bind(s, m.id, await newWindow(s, node.url || RH.NEW_CHAT_URL, sender.tab, m.screen), true);
+  },
+
+  // Back into the panel: close its window.
+  async dock(s, m) {
+    const at = s.tabs[m.id];
+    delete s.tabs[m.id];
+    if (at && at.popped) await chrome.tabs.remove(at.tab).catch(() => {});
+  },
+
+  // To the conversation a side chat belongs to, then open it there or jump to its source.
+  // id alone, with no `then`, just goes to that conversation.
+  async go(s, m, sender) {
+    const top = RH.rootOf(s.tree, m.id);
+    const todo = m.then ? { id: m.id, then: m.then, i: m.i || 0 } : null;
+    if (await showing(s, top)) {
+      await bringForward(s.tabs[top]);
+      if (!todo) return;
       try {
-        await chrome.tabs.sendMessage(tab, { op: 'jump', node });
-        return;
+        await tell(s.tabs[top].tab, { op: 'todo', todo });
       } catch {
-        // Asleep or still loading: it asks for the jump when it says hello.
+        s.todo[s.tabs[top].tab] = todo; // still loading: it asks for this when it says hello
       }
+      return;
     }
-    s.jumps[tab] = node.id;
+    const { url } = s.tree.nodes[top];
+    if (!url) throw new Error('That conversation was never saved, so it cannot be opened again');
+    if (todo) s.todo[sender.tab.id] = todo;
+    // A popped-out window stays what it is. Anything else turns into that conversation.
+    const own = nodeOfTab(s, sender.tab.id);
+    if (own && s.tabs[own].popped) {
+      delete s.todo[sender.tab.id];
+      const tab = await chrome.tabs.create({ url, active: true, windowId: await normalWindow() });
+      if (todo) s.todo[tab.id] = todo;
+      await chrome.windows.update(tab.windowId, { focused: true });
+    } else await chrome.tabs.update(sender.tab.id, { url });
+  },
+
+  // Hands a message to the tab that shows chat `to`, and brings it forward.
+  async relay(s, m) {
+    if (!(await showing(s, m.to))) throw new Error('Open \u201c' + ((s.tree.nodes[m.to] || {}).subject || 'that chat') + '\u201d first, then try again');
+    await tell(s.tabs[m.to].tab, m.message);
+    await bringForward(s.tabs[m.to]);
+  },
+
+  async panel(s, m, sender) {
+    s.panels[sender.tab.id] = { self: m.self, id: m.id, open: m.open };
   },
 
   async understood(s, m) {
@@ -186,9 +234,11 @@ const ops = {
     if (!node || !node.parent) return;
     s.tree = RH.editNode(s.tree, m.id, { understood: true });
     const at = s.tabs[m.id];
+    if (!at || !at.popped) return;
     delete s.tabs[m.id];
-    if (at) await chrome.tabs.remove(at.tab).catch(() => {});
-    if (at && s.tabs[node.parent]) await bringForward(s.tabs[node.parent]).catch(() => {});
+    await chrome.tabs.remove(at.tab).catch(() => {});
+    const top = s.tabs[RH.rootOf(s.tree, m.id)];
+    if (top) await bringForward(top).catch(() => {});
   },
 
   async remove(s, m) {
@@ -197,13 +247,23 @@ const ops = {
   },
 };
 
+const view = (s, self) => ({ tree: s.tree, self, popped: Object.keys(s.tabs).filter((id) => s.tabs[id].popped && s.tree.nodes[id]) });
+
+async function normalWindow() {
+  const all = await chrome.windows.getAll({ windowTypes: ['normal'] });
+  return (all.find((w) => w.focused) || all[0] || (await chrome.windows.create({}))).id;
+}
+
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (!ops[m.op] || !sender.tab) return false;
+  if (!Object.hasOwn(ops, m.op) || !sender.tab || sender.frameId !== 0) return false;
   exclusive(async () => {
     const s = await load();
-    const before = JSON.stringify([s.tree, s.tabs, s.jumps]);
+    const parts = () => [JSON.stringify([s.tree, s.tabs]), JSON.stringify([s.todo, s.panels])];
+    const before = parts();
     const out = await ops[m.op](s, m, sender);
-    if (JSON.stringify([s.tree, s.tabs, s.jumps]) !== before) await save(s);
+    const now = parts();
+    if (now[0] !== before[0]) await save(s);
+    else if (now[1] !== before[1]) await chrome.storage.session.set({ todo: s.todo, panels: s.panels });
     return out || {};
   }).then(
     (out) => reply({ ok: true, ...out }),
@@ -216,14 +276,23 @@ chrome.tabs.onRemoved.addListener((tab) =>
   exclusive(async () => {
     const s = await load();
     const id = Object.keys(s.tabs).find((x) => s.tabs[x].tab === tab);
-    if (!id && !s.jumps[tab]) return;
+    if (!id && !s.todo[tab] && !s.panels[tab]) return;
     if (id) delete s.tabs[id];
-    delete s.jumps[tab];
+    delete s.todo[tab];
+    delete s.panels[tab];
     await save(s);
   })
 );
 
-// The toolbar button does what the map hotkey does. Other sites have no content script: ignore.
+// Data from version 0.1 is brought up to date once, so other readers of `tree` see one shape.
+chrome.runtime.onInstalled.addListener(() =>
+  exclusive(async () => {
+    const { tree } = await chrome.storage.local.get('tree');
+    if (tree && tree.v < 2) await chrome.storage.local.set({ tree: RH.migrateTree(tree), rev: Date.now() });
+  })
+);
+
+// The toolbar button does what the list hotkey does. Other sites have no content script: ignore.
 chrome.action.onClicked.addListener((tab) => {
-  chrome.tabs.sendMessage(tab.id, { op: 'toggle-map' }).catch(() => {});
+  tell(tab.id, { op: 'toggle-map' }).catch(() => {});
 });

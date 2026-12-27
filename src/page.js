@@ -1,9 +1,11 @@
 // Reads claude.ai's page, and fills its message box. Nothing here presses Send, and no key event is
 // ever sent to the page: the person presses Send.
+// Runs in the claude.ai page itself and in each claude.ai page inside our panel.
 (function () {
   const RH = globalThis.RH;
+  if (!RH.ROLE) return;
   const S = RH.SELECTORS;
-  const HOST = 'rabbit-hole-panel';
+  const HOST = RH.HOST;
 
   const ours = (el) => el.localName === HOST;
   const shown = (el) => el.getClientRects().length > 0;
@@ -48,6 +50,30 @@
     return matches('darkMode').length > 0 || matchMedia('(prefers-color-scheme: dark)').matches;
   }
 
+  // 'Opus 5.6 High', model and effort as the picker names them, or null.
+  function modelName() {
+    const el = matches('modelPicker').find(shown);
+    const label = el && /^Model:\s*(.+)/i.exec(el.getAttribute('aria-label') || '');
+    const name = el && (label ? label[1] : el.innerText || '').replace(/\s+/g, ' ').trim();
+    return name && name.length <= 60 ? name : null;
+  }
+  const answering = () => matches('answering').length > 0;
+  const lastAnswer = () => {
+    const last = messages().filter((m) => m.role === 'assistant').pop();
+    return last ? RH.toText(last.el, hiddenLead(last.el)) : '';
+  };
+
+  const column = () => matches('column')[0] || null;
+
+  // Our rules for the page itself: a stylesheet object, so no element is added and none is marked.
+  let sheet = null;
+  function style(css) {
+    if (!sheet) sheet = new CSSStyleSheet();
+    if (style.css !== css) sheet.replaceSync((style.css = css));
+    if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }
+  style.css = null;
+
   const chatTitle = () => document.title.replace(RH.TITLE_SUFFIX, '').trim() || 'Chat';
 
   // --- messages and passages --------------------------------------------------------------------
@@ -60,6 +86,17 @@
       hits.filter((el) => !hits.some((o) => o !== el && o.contains(el))).forEach((el) => list.push({ el, role }));
     }
     return list.sort((a, b) => (a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1));
+  }
+  // The "Claude responded: ..." line that only screen readers get, or null. An answer that really
+  // starts with those words is drawn at full size, and stays.
+  function hiddenLead(el) {
+    if (!RH.HIDDEN_LEAD.test(el.textContent)) return null;
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, (n) => (n.nodeValue.trim() ? 1 : 3));
+    for (let e = walk.nextNode()?.parentElement; e && e !== el; e = e.parentElement) {
+      const r = e.getBoundingClientRect();
+      if (r.width <= 2 || r.height <= 2 || getComputedStyle(e).display === 'none') return e;
+    }
+    return null;
   }
   const wholePage = () => ({ el: document.querySelector('main') || document.body, role: 'page' });
 
@@ -120,7 +157,7 @@
       text: textOf(rangeOf(flat, span.from, span.to)),
       path: sec.path,
       section,
-      answer: msg.role === 'page' ? section : RH.toText(msg.el),
+      answer: msg.role === 'page' ? section : RH.toText(msg.el, hiddenLead(msg.el)),
       scroll: scrollShare(msg.el),
     };
   }
@@ -136,7 +173,7 @@
     const all = messages();
     const touched = all.filter((m) => range.intersectsNode(m.el));
     for (const msg of touched.length ? touched : [wholePage()]) {
-      const flat = RH.flatten(msg.el);
+      const flat = RH.flatten(msg.el, hiddenLead(msg.el));
       const span = spanOf(flat, range);
       const passage = span && describe(msg, flat, span);
       if (passage) return { passage, cut: touched.length > 1 };
@@ -148,7 +185,7 @@
   function locate(passages) {
     const all = messages();
     const cache = new Map();
-    const flatOf = (m) => cache.get(m.el) || cache.set(m.el, RH.flatten(m.el)).get(m.el);
+    const flatOf = (m) => cache.get(m.el) || cache.set(m.el, RH.flatten(m.el, hiddenLead(m.el))).get(m.el);
     return passages.map((p) => {
       let pool = all.filter((m) => m.role === p.role);
       if (!pool.length) pool = p.role === 'page' || !all.length ? [wholePage()] : [];
@@ -189,6 +226,16 @@
   async function reveal(range) {
     const el = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
     const s = scrollerOf(el);
+    const box = s === document.scrollingElement ? { top: 0 } : s.getBoundingClientRect();
+    const away = range.getBoundingClientRect().top - box.top - s.clientHeight * 0.3;
+    // A short way glides, so the eye can follow. A long way jumps.
+    if (RH.motion.on() && Math.abs(away) > 4 && Math.abs(away) < s.clientHeight * 2) {
+      s.scrollTo({ top: s.scrollTop + away, behavior: 'smooth' });
+      for (let i = 0, was = -1; i < 14 && was !== s.scrollTop; i++) {
+        was = s.scrollTop;
+        await sleep(60);
+      }
+    }
     for (let i = 0; i < 3; i++) {
       const r = range.getBoundingClientRect();
       const top = s === document.scrollingElement ? 0 : s.getBoundingClientRect().top;
@@ -198,6 +245,16 @@
       await sleep(60); // long chats correct their row heights after a scroll
       if (!range.startContainer.isConnected) break;
     }
+  }
+
+  // The part of the page where messages show: below its header, above the message box.
+  function viewArea() {
+    const first = messages()[0];
+    const s = scrollerOf(first ? first.el : column() || document.body);
+    const r = s === document.scrollingElement ? { top: 0, bottom: innerHeight, left: 0, right: innerWidth } : s.getBoundingClientRect();
+    const box = boxArea();
+    const low = box && box.top > r.top + 80 ? Math.min(r.bottom, box.top) : r.bottom;
+    return { top: Math.max(0, r.top), bottom: Math.min(innerHeight, low), left: r.left, right: Math.min(innerWidth, r.right) };
   }
 
   let search = 0;
@@ -251,7 +308,7 @@
 
   // --- filling the message box ------------------------------------------------------------------
 
-  const letters = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const { letters } = RH;
   const boxText = (box) => (box.localName === 'textarea' ? box.value : box.innerText) || '';
 
   async function waitFor(get, ms) {
@@ -280,26 +337,54 @@
     for (let el = box, i = 0; el && i < 4; el = el.parentElement, i++) el.scrollTop = 0;
   }
 
-  // Puts the text in the box after any draft. Returns 'filled', 'after-draft', 'no-box' or 'refused'.
-  async function fill(seed) {
+  // Takes our own earlier texts out of the box, and nothing else. Returns true if there were any.
+  function takeOut(texts) {
+    let took = false;
+    for (const text of texts) {
+      const box = messageBox();
+      if (!box || box.localName === 'textarea') return took;
+      const nodes = [];
+      const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      for (let n; (n = walk.nextNode()); ) nodes.push(n);
+      const hit = RH.findStray(nodes.map((n) => n.nodeValue), text);
+      if (!hit) continue;
+      box.focus();
+      if (hit.whole) getSelection().selectAllChildren(box);
+      else getSelection().setBaseAndExtent(nodes[hit.from[0]], hit.from[1], nodes[hit.to[0]], hit.to[1]);
+      document.execCommand('delete');
+      took = true;
+    }
+    return took;
+  }
+
+  // Puts the text in the box after any draft. once: skip it if it is there already, e.g. after a reload.
+  // Returns 'filled', 'after-draft', 'no-box' or 'refused'.
+  async function fill(text, { once = false, stale = [] } = {}) {
     const done = new AbortController();
     try {
-      return await tryFill(seed, done);
+      return await tryFill(text, once, stale, done);
     } finally {
       done.abort();
     }
   }
 
-  async function tryFill(seed, done) {
+  async function tryFill(text, once, stale, done) {
     const start = location.href;
-    const mark = letters(seed).slice(0, 60);
-    const has = () => {
-      const box = messageBox();
-      return box && letters(boxText(box)).includes(mark);
-    };
+    const all = letters(text);
     const box = await waitFor(messageBox, 15000);
     if (!box) return 'no-box';
-    await sleep(300); // let the page finish starting up
+    if (once) await sleep(300); // let the page finish starting up
+    if (stale.length) takeOut(stale);
+    const mine = () => matches('userMessage').length;
+    const sentBefore = mine();
+    const at = letters(boxText(messageBox() || box)).length;
+    const has = () => {
+      const now = messageBox();
+      if (!now) return false;
+      const got = letters(boxText(now));
+      // The page may draw parts of a text its own way, so an added text counts by its length.
+      return once ? got.includes(all.slice(0, 60)) : got.length >= at + all.length * 0.6;
+    };
     let draft = false;
     // Once the person has typed, clicked or sent, the box is theirs: never fill it again.
     let theirs = false;
@@ -307,26 +392,35 @@
     addEventListener('keydown', hand, { capture: true, signal: done.signal });
     addEventListener('pointerdown', hand, { capture: true, signal: done.signal });
     for (let i = 0; i < 3; i++) {
-      if (i && (theirs || location.href !== start || matches('userMessage').length)) return 'filled';
+      if (i && (theirs || location.href !== start || mine() > sentBefore)) return 'filled';
       if (!has()) {
         const b = messageBox();
         if (b) {
           draft = !!boxText(b).trim();
-          put(b, (draft ? '\n\n' : '') + seed);
+          put(b, (draft ? '\n\n' : '') + text);
         }
       }
       // The page may redraw the box while loading and lose the text. Watch it for a moment.
-      await sleep(700);
+      await sleep(once ? 700 : 150);
       if (has()) {
-        await sleep(500);
+        await sleep(once ? 500 : 0);
         if (has() || location.href !== start) {
-          if (!theirs && !draft) toTop(messageBox());
+          if (once && !theirs && !draft) toTop(messageBox());
           return draft ? 'after-draft' : 'filled';
         }
       }
     }
     return 'refused';
   }
+
+  // The text in the box, one line per paragraph.
+  function unsent() {
+    const box = messageBox();
+    if (!box) return '';
+    const lines = [...box.children];
+    return (lines.length && lines.every((p) => p.localName === 'p') ? lines.map((p) => p.textContent).join('\n') : boxText(box)).trim();
+  }
+  const sameText = (a, b) => letters(a) === letters(b);
 
   async function copy(text) {
     try {
@@ -342,13 +436,11 @@
   const check = () =>
     Object.entries(S).map(([name, item]) => {
       const options = item.css.map((css) => ({ css, count: tryAll(css).length }));
-      return { name, what: item.what, options, used: options.findIndex((o) => o.count > 0) };
+      return { name, what: item.what, absent: !!item.absent, options, used: options.findIndex((o) => o.count > 0) };
     });
 
-  Object.assign(RH, {
-    HOST,
-    page: {
-      messageBox, boxArea, isDark, chatTitle, messages, selected, locate, refreshed, paint, goTo, fill, copy, check, waitFor, sleep,
-    },
-  });
+  RH.page = {
+    messageBox, boxArea, viewArea, isDark, chatTitle, modelName, answering, lastAnswer, unsent, sameText, takeOut, column, style,
+    messages, selected, clearSelection: () => getSelection().removeAllRanges(), locate, refreshed, paint, goTo, fill, copy, check, waitFor, sleep,
+  };
 })();

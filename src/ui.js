@@ -1,6 +1,7 @@
-// The panel: a chip for picked passages, one card at a time, and a message line.
+// Small things on top: a chip for picked passages, one card at a time, and a message line.
 (function () {
   const RH = globalThis.RH;
+  if (RH.ROLE !== 'top') return;
 
   function h(tag, props, ...kids) {
     const el = document.createElement(tag);
@@ -15,53 +16,57 @@
   }
   const many = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
-  // act: what the panel can ask for. See main.js.
-  RH.makePanel = function (act) {
-    const host = document.createElement(RH.HOST);
-    const shadow = host.attachShadow({ mode: 'open' });
+  RH.h = h;
+  RH.many = many;
+
+  // act: what a card can ask for. See main.js.
+  RH.makeCards = function (shadow, act) {
     const dock = h('div', { class: 'dock' });
     const cardSlot = h('div', { class: 'card', hidden: true });
     const toastSlot = h('div', { class: 'toast', role: 'status', hidden: true });
     const chip = h('button', { class: 'chip', hidden: true, onclick: () => act.showTray() });
     dock.append(cardSlot, chip, toastSlot);
-    shadow.append(h('style', { textContent: RH.STYLE }), dock);
+    shadow.append(dock);
 
     let card = null; // { name, key(e) }
-    let before = null; // what had the focus before the card opened
+    let before = null; // gives the focus back to what had it before the card opened
     let timer = 0;
 
+    // Over the top of the panel when it is open, else clear of the page's message box.
     function place() {
-      if (!host.isConnected) document.documentElement.append(host);
-      const area = RH.freeArea({ width: innerWidth, height: innerHeight }, RH.page.boxArea(), 340);
+      const area = act.area() || { right: 12, width: 340, ...RH.freeArea({ width: innerWidth, height: innerHeight }, RH.page.boxArea(), 340) };
       dock.style.top = area.top + 'px';
+      dock.style.right = area.right + 'px';
+      dock.style.width = `min(${area.width}px, calc(100vw - 24px))`;
       dock.style.maxHeight = Math.max(120, area.bottom - area.top) + 'px';
-      dock.classList.toggle('dark', RH.page.isDark());
     }
 
     function open(name, title, body, foot, key) {
       if (!card) {
-        before = document.activeElement;
+        before = act.focusNow();
         hush(); // small windows have no room for both
       }
       card = { name, key };
       cardSlot.replaceChildren(
-        h('div', { class: 'head' }, h('h2', {}, title), h('button', { class: 'icon', 'aria-label': 'Close', title: 'Close (Esc)', onclick: close }, '\u00d7')),
+        h('div', { class: 'head' }, h('h2', {}, title), h('button', { class: 'icon', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => close() }, '\u00d7')),
         body,
         ...(foot ? [h('div', { class: 'foot' }, foot)] : [])
       );
       cardSlot.setAttribute('role', 'dialog');
       cardSlot.setAttribute('aria-label', title);
+      if (cardSlot.hidden) RH.motion.play(cardSlot, [{ transform: 'translateY(-8px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240);
       cardSlot.hidden = false;
       showChip();
       place();
     }
-    function close() {
+    // keep: leave the focus alone, because something else takes it next.
+    function close(keep) {
       if (!card) return;
       card = null;
       cardSlot.hidden = true;
       cardSlot.replaceChildren();
       showChip();
-      if (before && before.isConnected && before.focus) before.focus();
+      if (before && !keep) before();
       before = null;
     }
 
@@ -74,6 +79,7 @@
         ...(ms ? [] : [h('button', { class: 'icon', 'aria-label': 'Dismiss', onclick: hush }, '\u00d7')]),
         buttons.length ? h('div', { class: 'more' }, buttons.map(([label, run]) => h('button', { onclick: run }, label))) : ''
       );
+      if (toastSlot.hidden) RH.motion.play(toastSlot, [{ transform: 'translateY(-6px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
       toastSlot.hidden = false;
       place();
       if (ms) timer = setTimeout(hush, ms);
@@ -81,11 +87,13 @@
     const hush = () => (toastSlot.hidden = true);
 
     let count = 0;
-    const showChip = () => (chip.hidden = !count || (card && ['ask', 'tray'].includes(card.name)));
-    function setCount(n, askKey) {
+    let quiet = false; // the panel shows the picked passages itself
+    const showChip = () => (chip.hidden = !count || quiet || (card && ['ask', 'tray', 'pick'].includes(card.name)));
+    function setCount(n, askKey, inPanel) {
       count = n;
+      quiet = inPanel;
       showChip();
-      chip.replaceChildren(many(n, 'passage'), ' \u00b7 ', h('kbd', {}, askKey), ' to ask');
+      chip.replaceChildren(many(n, 'passage'), ' \u00b7 ', askKey ? h('kbd', {}, askKey) : 'click', ' to ask');
       if (n) place();
     }
 
@@ -102,7 +110,8 @@
           h('button', { class: 'icon', 'aria-label': 'Remove passage ' + (i + 1), title: 'Remove', onclick: () => act.dropPassage(i) }, '\u00d7'))
       );
       open('tray', many(passages.length, 'passage'), h('div', { class: 'body' }, h('ul', { class: 'quotes' }, list)), [
-        h('button', { class: 'go', onclick: act.ask }, 'Ask about these'),
+        h('button', { class: 'go', onclick: () => act.ask() }, 'Ask about these'),
+        h('button', { onclick: () => act.into() }, 'Add to a side chat'),
         h('span', { class: 'grow' }),
         h('button', { class: 'plain', onclick: act.clearTray }, 'Clear'),
       ]);
@@ -122,7 +131,7 @@
         h('label', {}, h('input', { type: 'radio', name: 'mode', value: m, checked: m === 'sections' }), labels[m],
           h('span', { class: 'n' }, many(sizes[m], 'word')))
       );
-      const go = h('button', { class: 'go', onclick: submit }, 'Open window');
+      const go = h('button', { class: 'go', onclick: submit }, 'Open side chat');
       let busy = false;
       async function submit() {
         if (busy) return;
@@ -136,7 +145,7 @@
           h('label', { htmlFor: 'q' }, 'Question'), question,
           h('label', { htmlFor: 's' }, 'Subject'), name,
           h('fieldset', { class: 'modes' }, h('legend', {}, 'What goes along'), modes)),
-        [go, h('span', { class: 'hint' }, 'You press Send there')],
+        [go, h('span', { class: 'hint' }, 'You press Send')],
         (e, at) => {
           if (e.key !== 'Enter' || e.isComposing || e.shiftKey || at.localName === 'button') return false;
           submit();
@@ -145,76 +154,35 @@
       question.focus();
     }
 
-    // --- the map ---
-    let picked = null;
-    let forget = null; // node waiting for a second press before it is removed
-    function showMap({ rows, self, all, canAll }) {
-      if (!rows.some((r) => r.id === picked)) picked = (rows.find((r) => r.id === self) || rows[0] || {}).id || null;
-      const had = card && card.name === 'map' && shadow.activeElement;
-      const tree = h('div', { class: 'body tree', role: 'tree', 'aria-label': 'Map' }, rows.map(row));
-      const empty = h('div', { class: 'body' }, h('p', { class: 'hint' }, 'No side questions yet. Select a line, press ', h('kbd', {}, act.keys().add), ', then ', h('kbd', {}, act.keys().ask), '.'));
-      open('map', 'Map', rows.length ? tree : empty, [
-        canAll ? h('button', { onclick: () => act.showMap(!all) }, all ? 'This chat only' : 'All chats') : null,
-        h('span', { class: 'grow' }),
-        h('button', { class: 'plain', onclick: showKeys }, 'Hotkeys'),
-        h('button', { class: 'plain', onclick: () => showCheck() }, 'Check this page'),
-      ], mapKey);
-      if (had !== false) focusRow();
-
-      function row(r) {
-        const on = r.id === picked;
-        const isRoot = !r.parent;
-        const label = { open: 'Open', closed: 'Closed', understood: 'Understood' }[r.state];
-        const acts = on && [
-          r.id === self ? null : h('button', { onclick: () => act.show(r.id) }, r.state === 'open' ? 'Go to window' : 'Reopen', h('kbd', {}, 'Enter')),
-          isRoot ? null : h('button', { onclick: () => act.jump(r.id) }, 'Source', h('kbd', {}, 'J')),
-          isRoot || r.state === 'understood' ? null : h('button', { onclick: () => act.understood(r.id) }, 'Understood', h('kbd', {}, 'U')),
-          h('button', { onclick: () => drop(r.id) }, forget === r.id ? 'Press again: remove from map' : 'Remove', forget === r.id ? null : h('kbd', {}, 'Del')),
-        ].filter(Boolean);
-        return h('div', {
-          class: 'row ' + r.state, role: 'treeitem', tabIndex: on ? 0 : -1, 'data-id': r.id,
-          'aria-selected': String(on), 'aria-level': String(r.depth + 1),
-          style: 'margin-left:' + Math.min(r.depth, 6) * 16 + 'px',
-          onclick: (e) => !e.target.closest('button') && pick(r.id),
-          ondblclick: (e) => !e.target.closest('button') && act.show(r.id),
-        },
-          h('div', { class: 'top' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 'name', title: r.subject }, r.subject || 'Untitled'),
-            r.id === self ? h('span', { class: 'here' }, 'you are here') : null, h('span', { class: 'state' }, label)),
-          isRoot ? null : h('div', { class: 'ask' }, r.question || 'Please explain this.'),
-          acts && h('div', { class: 'acts' }, acts));
-      }
-      function pick(id) {
-        picked = id;
-        forget = null;
-        showMap({ rows, self, all, canAll });
-        focusRow();
-      }
-      function drop(id) {
-        if (forget === id) {
-          forget = null;
-          act.remove(id);
-        } else {
-          forget = id;
-          showMap({ rows, self, all, canAll });
-        }
-      }
-      function mapKey(e, at) {
-        if (e.ctrlKey || e.altKey || e.metaKey || !rows.length) return false;
-        const i = rows.findIndex((r) => r.id === picked);
-        const r = rows[i];
-        const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: rows.length - 1 }[e.key];
-        if (to !== undefined) pick(rows[Math.max(0, Math.min(rows.length - 1, to))].id);
-        else if (e.key === 'Enter' && at.localName !== 'button') act.show(r.id);
-        else if (/^j$/i.test(e.key) && r.parent) act.jump(r.id);
-        else if (/^u$/i.test(e.key) && r.parent) act.understood(r.id);
-        else if (e.key === 'Delete') drop(r.id);
+    // --- which side chat? ---
+    // rows: [{ id, n, subject, question }]. first: the one Enter takes. what: the options for a link,
+    // [[value, label]], or null. done(id, value)
+    function showPicker({ title, hint, rows, first, what, done }) {
+      let at = Math.max(0, rows.findIndex((r) => r.id === first));
+      let value = what && what[0][0];
+      const take = (i) => rows[i] && done(rows[i].id, value);
+      const list = h('div', { class: 'body pick', role: 'listbox', 'aria-label': title });
+      const draw = () => {
+        list.replaceChildren(...rows.map((r, i) =>
+          h('button', { class: 'choice', role: 'option', 'aria-selected': String(i === at), tabIndex: i === at ? 0 : -1, onclick: () => take(i) },
+            h('span', { class: 'num' }, r.n), h('span', { class: 'what' }, h('b', {}, r.subject || 'Untitled'), h('span', {}, r.question || 'Please explain this.')),
+            i < 9 ? h('kbd', {}, String(i + 1)) : null)));
+        list.children[at].focus();
+      };
+      const choose = what && h('fieldset', { class: 'modes' }, h('legend', {}, 'What to bring'), what.map(([v, label]) =>
+        h('label', {}, h('input', { type: 'radio', name: 'what', value: v, checked: v === value, onchange: () => { value = v; } }), label)));
+      open('pick', title, h('div', { class: 'stack' }, choose && h('div', { class: 'body' }, choose), list), [h('span', { class: 'hint' }, hint)], (e, on) => {
+        if (e.ctrlKey || e.altKey || e.metaKey) return false;
+        const digit = /^[1-9]$/.test(e.key) && +e.key <= rows.length ? +e.key - 1 : -1;
+        if (digit >= 0) take(digit);
+        else if (on.localName === 'input') return e.key === 'Enter' && (take(at), true);
+        else if (e.key === 'ArrowDown') at = Math.min(rows.length - 1, at + 1), draw();
+        else if (e.key === 'ArrowUp') at = Math.max(0, at - 1), draw();
+        else if (e.key === 'Enter' && on.classList.contains('choice')) take(at);
         else return false;
         return true;
-      }
-    }
-    function focusRow() {
-      const el = cardSlot.querySelector('.row[aria-selected=true]') || cardSlot.querySelector('.head .icon');
-      el.focus({ preventScroll: false });
+      });
+      draw();
     }
 
     // --- hotkeys ---
@@ -226,12 +194,11 @@
         const keys = act.keys();
         grid.replaceChildren(...Object.entries(RH.KEYS).flatMap(([id, k]) => [
           h('span', {}, k.what),
-          h('button', { class: rec === id ? 'rec' : '', 'data-key': id, onclick: () => { rec = id; draw(); } }, rec === id ? 'Press keys' : keys[id]),
+          h('button', { class: rec === id ? 'rec' : '', 'data-key': id, onclick: () => { rec = id; draw(); } }, rec === id ? 'Press keys' : RH.keyLabel(id, keys)),
         ]));
         if (rec) grid.querySelector('.rec').focus();
       };
       open('keys', 'Hotkeys', h('div', { class: 'body' }, grid, note), [
-        h('button', { onclick: () => act.showMap() }, 'Back to map'),
         h('span', { class: 'grow' }),
         h('button', { class: 'plain', onclick: () => { act.setKeys(RH.defaultKeys()); rec = null; draw(); } }, 'Reset'),
       ], (e) => {
@@ -259,7 +226,7 @@
       const items = RH.page.check();
       const list = items.map((it) =>
         h('div', {},
-          h('h3', {}, it.what, h('b', { class: it.used < 0 ? 'no' : '' }, it.used < 0 ? 'No match' : 'Matches')),
+          h('h3', {}, it.what, h('b', { class: it.used >= 0 ? '' : it.absent ? 'maybe' : 'no' }, it.used >= 0 ? 'Matches' : it.absent ? 'Not now' : 'No match')),
           it.options.map((o, i) => h('div', { class: i === it.used ? 'used' : '' }, (i === it.used ? '\u2713 ' : '') + o.css, h('i', {}, String(o.count)))))
       );
       const report = () =>
@@ -269,24 +236,27 @@
         h('p', { class: 'hint' }, 'Open a chat with an answer first. "No match" means a line to fix in src/selectors.js.'), list), [
         h('button', { class: 'go', onclick: async () => toast((await RH.page.copy(report())) ? 'Report copied' : 'Could not copy', { ms: 3000 }) }, 'Copy report'),
         h('button', { onclick: showCheck }, 'Check again'),
-        h('span', { class: 'grow' }),
-        h('button', { class: 'plain', onclick: () => act.showMap() }, 'Back to map'),
       ]);
       cardSlot.querySelector('.go').focus();
     }
 
-    // Keys pressed while the focus is in the panel. main.js calls this before the page sees them.
+    // Keys pressed while the focus is in a card. Returns true when it used the key.
     function key(e) {
       const at = e.composedPath()[0];
-      if (card && card.key && card.key(e, at)) return e.preventDefault();
+      if (card && card.key && card.key(e, at)) {
+        e.preventDefault();
+        return true;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         card ? close() : hush();
+        return true;
       }
+      return false;
     }
 
-    addEventListener('resize', () => host.isConnected && place());
+    addEventListener('resize', place);
 
-    return { host, place, close, toast, hush, setCount, showTray, showAsk, showMap, key, name: () => card && card.name };
+    return { dock, place, close, toast, hush, setCount, showTray, showAsk, showPicker, showKeys, showCheck, key, name: () => card && card.name, rect: () => cardSlot.getBoundingClientRect() };
   };
 })();
