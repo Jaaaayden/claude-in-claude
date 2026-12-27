@@ -391,6 +391,7 @@ test('understood puts a side chat away, and its marker shows a tick', async () =
   await settle();
   assert.ok(!(await tabs(main)).some((t) => t.includes('Completing')));
   algebra = await side(main);
+  await scrollTo(algebra, 99999); // its passage is near the end of a long chat
   await seeMarks(algebra, ['\u2713']);
 });
 
