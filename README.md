@@ -62,6 +62,20 @@ If claude.ai ever refuses to load inside a frame, side chats open in small windo
 `src/lib/usage.js` documents what is stored about each side chat (time, seed length, context mode, model) and how to
 read it: `RH.usageRows(tree)`.
 
+## What it saved
+
+The toolbar button shows what side chats saved against asking the same questions in the main chat,
+for this chat or for all. It is an estimate at API prices: a Claude plan is not billed this way.
+
+- **Side chat's model**: e.g. Haiku answered instead of Opus.
+- **Main chat not reread**: the main chat's text was not sent again with each side question.
+- **Main chat kept clean**: later main questions do not carry the side answers.
+
+It counts about 2.7 characters per token (3.5 before model 4.7) and charges text already in a chat at
+the cached price. Files, web results and hidden thinking are not seen. A saving can be below zero, e.g.
+an Opus side chat from a short Haiku chat. Only sizes are stored, never text. Prices are in
+`src/lib/savings.js`, with their date.
+
 ## Tests
 
     npm install

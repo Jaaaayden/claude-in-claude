@@ -58,9 +58,10 @@
     return name && name.length <= 60 ? name : null;
   }
   const answering = () => matches('answering').length > 0;
+  const textIn = (el) => RH.toText(el, hiddenLead(el));
   const lastAnswer = () => {
     const last = messages().filter((m) => m.role === 'assistant').pop();
-    return last ? RH.toText(last.el, hiddenLead(last.el)) : '';
+    return last ? textIn(last.el) : '';
   };
 
   const column = () => matches('column')[0] || null;
@@ -440,7 +441,7 @@
     });
 
   RH.page = {
-    messageBox, boxArea, viewArea, isDark, chatTitle, modelName, answering, lastAnswer, unsent, sameText, takeOut, column, style,
+    messageBox, boxArea, viewArea, isDark, chatTitle, modelName, answering, lastAnswer, textIn, unsent, sameText, takeOut, column, style,
     messages, selected, clearSelection: () => getSelection().removeAllRanges(), locate, refreshed, paint, goTo, fill, copy, check, waitFor, sleep,
   };
 })();

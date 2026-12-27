@@ -44,6 +44,9 @@
       return null;
     }
   }
+  // Sizes for the savings estimate. Quiet: a failure here is nothing to bother anyone with.
+  const sendSizes = (m) => (chrome.runtime?.id ? chrome.runtime.sendMessage({ op: 'measure', ...m }).catch(() => null) : null);
+  const meter = RH.makeMeter(sendSizes);
   const screenArea = () => ({ left: screen.availLeft || 0, top: screen.availTop || 0, width: screen.availWidth, height: screen.availHeight });
 
   // --- side chats in frames ---------------------------------------------------------------------
@@ -162,6 +165,7 @@
     openFrom: (id, from) => openChat(id, { from }),
     focusIn: (el) => (lastFocus = el),
     giveBack,
+    measure: sendSizes,
 
     // A frame's page has started. That is also so after it loaded again, or went to another page.
     ready(el, side) {
@@ -851,7 +855,7 @@
   }
 
   chrome.runtime.onMessage.addListener((m, _, reply) => {
-    if (m.op === 'where') return void reply({ url: location.href });
+    if (m.op === 'where') return void reply({ url: location.href, self });
     if (m.op === 'todo') run(m.todo);
     if (m.op === 'toggle-map') act.toggleList();
     if (m.op === 'deliver') deliver(m.id, m.passages);
@@ -862,8 +866,12 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.keys) keys = RH.mergeKeys(changes.keys.newValue);
-    if (changes.rev) refresh();
-    else if (changes.keys) draw();
+    if (changes.rev) {
+      refresh();
+      // A chat may only now be on the map.
+      meter.stir();
+      for (const f of frames.values()) if (f.side) f.side.meter.stir();
+    } else if (changes.keys) draw();
   });
 
   // The page redraws answers while writing them and while scrolling: put the highlights back, and
@@ -881,6 +889,7 @@
       panel.check();
       if (panel.isOpen() && view === 'chat') showPlace();
       cards.place();
+      meter.stir();
     }, 250);
   }
   const watcher = new MutationObserver(changed);

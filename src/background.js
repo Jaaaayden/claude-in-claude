@@ -1,6 +1,6 @@
 // Owns the map, and knows which tab shows which chat. Talks only to our own content script: no
 // requests to claude.ai. Side chats in the panel are run by main.js; this file only stores them.
-importScripts('selectors.js', 'lib/usage.js', 'lib/tree.js', 'lib/place.js');
+importScripts('selectors.js', 'lib/usage.js', 'lib/tree.js', 'lib/place.js', 'lib/savings.js');
 const RH = globalThis.RH;
 
 // tree lives in storage.local. The rest lives in storage.session, which Chrome empties when it quits,
@@ -225,6 +225,17 @@ const ops = {
     await bringForward(s.tabs[m.to]);
   },
 
+  // Sizes of the turns in a chat, for the savings estimate. Kept apart from the map: a side chat that is
+  // removed still saved what it saved.
+  async measure(s, m) {
+    const node = RH.nodeByKey(s.tree, keyOf(m.url), RH.CHAT_PATH);
+    if (!node) return { known: false };
+    const { meter } = await chrome.storage.local.get('meter');
+    const root = s.tree.nodes[RH.rootOf(s.tree, node.id)];
+    await chrome.storage.local.set({ meter: RH.record(meter || RH.emptyMeter(), { node, root, seen: m }) });
+    return { known: true };
+  },
+
   async panel(s, m, sender) {
     s.panels[sender.tab.id] = { self: m.self, id: m.id, open: m.open };
   },
@@ -292,7 +303,3 @@ chrome.runtime.onInstalled.addListener(() =>
   })
 );
 
-// The toolbar button does what the list hotkey does. Other sites have no content script: ignore.
-chrome.action.onClicked.addListener((tab) => {
-  tell(tab.id, { op: 'toggle-map' }).catch(() => {});
-});

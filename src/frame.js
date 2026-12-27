@@ -28,9 +28,12 @@
     if (h) h.openFrom(id, { left: at.left + r.left, top: at.top + r.top, width: r.width, height: r.height });
   });
 
+  const meter = RH.makeMeter(async (m) => hub() && hub().measure(m));
+
   RH.side = {
     page,
     marks,
+    meter,
     url: () => location.href,
     // Ready to type, or to scroll if there is no message box yet.
     focus() {
@@ -75,6 +78,7 @@
       if (!h) return watcher.disconnect();
       tidy();
       h.stir(el);
+      meter.stir();
       marks.refresh();
     }, 250);
   }

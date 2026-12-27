@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rabbit Hole</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header>
+  <b>Rabbit Hole</b>
+  <div class="pick" role="group" aria-label="Count" id="pick" hidden>
+    <button id="one" aria-pressed="false">This chat</button>
+    <button id="all" aria-pressed="true">All chats</button>
+  </div>
+</header>
+<main>
+  <p id="big"></p>
+  <p id="sub"></p>
+  <dl id="parts" hidden>
+    <div><dt>Side chat's model<small>e.g. Haiku instead of Opus</small></dt><dd id="model"></dd></div>
+    <div><dt>Main chat not reread<small>for each side question</small></dt><dd id="shorter"></dd></div>
+    <div><dt>Main chat kept clean<small id="kept"></small></dt><dd id="clean"></dd></div>
+  </dl>
+  <p id="note"></p>
+</main>
+<footer><button id="list" hidden>Show side chats</button></footer>
+<script src="lib/usage.js"></script>
+<script src="lib/tree.js"></script>
+<script src="lib/savings.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

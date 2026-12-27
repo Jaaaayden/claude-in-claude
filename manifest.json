@@ -9,7 +9,8 @@
     "service_worker": "src/background.js"
   },
   "action": {
-    "default_title": "Rabbit Hole: show the side chats"
+    "default_title": "Rabbit Hole: what side chats saved",
+    "default_popup": "src/popup.html"
   },
   "icons": {
     "128": "icons/128.png"
@@ -31,12 +32,14 @@
         "src/lib/seed.js",
         "src/lib/draft.js",
         "src/lib/usage.js",
+        "src/lib/savings.js",
         "src/lib/tree.js",
         "src/lib/place.js",
         "src/lib/keys.js",
         "src/motion.js",
         "src/page.js",
         "src/marks.js",
+        "src/meter.js",
         "src/frame.js",
         "src/style.js",
         "src/ui.js",
