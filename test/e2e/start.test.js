@@ -1,7 +1,7 @@
 // Ways to start: data from version 0.1, less motion, a page that refuses frames, trouble with the box.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { makePerson, GUIDE, shot, ui, box, boxText, waitBox, count, select, scrollTo, side, asks, tabs, rows, marks, toast, rect } = require('./person.js');
+const { makePerson, GUIDE, shot, ui, box, boxText, waitBox, count, select, scrollTo, side, asks, tabs, rows, seeMarks, toast, rect } = require('./person.js');
 
 const people = [];
 after(async () => {
@@ -45,7 +45,7 @@ test('data and hotkeys from version 0.1 keep working', async () => {
   const main = await me.openPage(GUIDE, me.main);
   await scrollTo(main, 0);
   assert.match(await ui(main, '.chip').innerText(), /^1 passage/);
-  assert.deepEqual(await marks(main), ['1']);
+  await seeMarks(main, ['1']);
   await main.keyboard.press('Alt+w'); // their own key still opens the list
   await ui(main, '.row').first().waitFor();
   assert.deepEqual(await rows(main), [['1', 'Algebra', 1, ''], ['1.1', 'Half', 2, 'Not sent'], ['\u2713', 'Done one', 1, 'Understood']]);
@@ -102,6 +102,8 @@ test('the panel grows out of its marker, can turn around half way, and takes at 
     await main.waitForTimeout(60);
     const r = await rect(ui(main, '.sheet'));
     widths.push(Math.round(r.width));
+    const inside = await rect(ui(main, '.inner'));
+    assert.ok(inside.left >= r.left - 1 && inside.right <= r.right + 1 && inside.bottom <= r.bottom + 1, 'nothing shows outside the sheet');
     if (ms === 0) assert.ok(Math.abs(r.left - mark.left) < 90 && Math.abs(r.top - mark.top) < 4 && r.width < 40, 'starts at the marker: ' + JSON.stringify([r, mark]));
     await shot(main, 'opening-' + String(ms).padStart(3, '0'));
   }
@@ -123,9 +125,10 @@ test('the panel grows out of its marker, can turn around half way, and takes at 
 });
 
 test('with reduced motion nothing moves', async () => {
-  const me = await person({ more: ['--force-prefers-reduced-motion'] });
+  const me = await person({ reducedMotion: 'reduce' });
   const { main } = me;
   await scrollTo(main, 0);
+  assert.ok(await main.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches));
   await main.evaluate(() => {
     window.moved = 0;
     const own = Element.prototype.animate;
@@ -227,5 +230,7 @@ test('the panel follows dark mode', async () => {
   await main.keyboard.press('Alt+m');
   await main.waitForTimeout(400);
   await shot(main, '19-dark-list');
+  assert.equal(await ui(main, '.chip').isVisible(), false, 'the chip would cover the list');
+  assert.equal(await ui(main, '.strip').isVisible(), true);
   await done(me);
 });

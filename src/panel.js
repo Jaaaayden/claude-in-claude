@@ -73,11 +73,17 @@ body > * { max-width: 100% !important; }`;
       scrim.style.right = taken(size.width) + 'px';
     }
     let last = null; // the message box after the last fit
+    let watched = null;
+    const sizes = new ResizeObserver(() => check());
     function makeRoom(glide) {
       const was = middle(boxNow());
       fit();
       last = boxNow();
       const now = middle(last);
+      if (last && RH.page.messageBox() !== watched) {
+        sizes.disconnect();
+        sizes.observe((watched = RH.page.messageBox()));
+      }
       if (glide && was && now && Math.abs(was - now) > 1 && RH.motion.play(RH.page.column(), [{ transform: `translateX(${was - now}px)` }, { transform: 'none' }], 340)) act.moved(400);
       else act.moved(0);
     }
@@ -125,6 +131,7 @@ body > * { max-width: 100% !important; }`;
       if (closed) el.hidden = true;
       mine.drop();
       run = null;
+      check();
     }
     function open(from) {
       if (shown) return;
@@ -256,7 +263,7 @@ body > * { max-width: 100% !important; }`;
         ].filter(Boolean));
       }
 
-      strip.hidden = !s.tray || s.view !== 'chat';
+      strip.hidden = !s.tray;
       if (s.tray) {
         redraw(strip, () => [
           h('button', { class: 'plain count', 'data-key': 't', onclick: () => act.showTray() }, many(s.tray, 'passage') + ' picked'), h('span', { class: 'grow' }),

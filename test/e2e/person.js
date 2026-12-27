@@ -110,7 +110,17 @@ async function asks(page, where, question, { subject, mode } = {}) {
 const tabs = (page) => ui(page, '.tab').evaluateAll((els) => els.map((e) => e.querySelector('.num').textContent + ' ' + e.querySelector('.name').textContent + (e.getAttribute('aria-selected') === 'true' ? ' *' : '')));
 const rows = (page) => ui(page, '.row').evaluateAll((els) => els.map((e) => [e.querySelector('.num').textContent, e.querySelector('b').textContent, +e.getAttribute('aria-level'), e.querySelector('.state').textContent]));
 const marks = (page) => ui(page, '.mark').evaluateAll((els) => els.filter((e) => e.style.display !== 'none').map((e) => e.textContent));
+// Waits until exactly these markers show.
+async function seeMarks(page, want) {
+  let now;
+  for (let i = 0; i < 30; i++) {
+    now = (await marks(page)).sort();
+    if (JSON.stringify(now) === JSON.stringify(want)) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.deepEqual(now, want);
+}
 const toast = (page, text) => ui(page, `.toast:has-text("${text}")`).waitFor({ timeout: 30000 });
 const rect = (loc) => loc.evaluate((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; });
 
-module.exports = { makePerson, GUIDE, TRIP, OUT, shot, ui, box, boxText, waitBox, count, select, scrollTo, painted, side, asks, tabs, rows, marks, toast, rect };
+module.exports = { makePerson, GUIDE, TRIP, OUT, shot, ui, box, boxText, waitBox, count, select, scrollTo, painted, side, asks, tabs, rows, marks, seeMarks, toast, rect };

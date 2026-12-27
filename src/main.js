@@ -160,6 +160,8 @@
       return !!f && press(name, f.id, repeat);
     },
     openFrom: (id, from) => openChat(id, { from }),
+    focusIn: (el) => (lastFocus = el),
+    giveBack,
 
     // A frame's page has started. That is also so after it loaded again, or went to another page.
     ready(el, side) {
@@ -249,7 +251,7 @@
       groups: view === 'list' && all ? RH.groupsOf(tree, query) : [],
       path: active && self ? RH.pathOf(tree, active).slice(RH.pathOf(tree, self).length - 1) : [],
     });
-    cards.setCount(tray.length, keys.ask, panel.isOpen() && view === 'chat' && !!active);
+    cards.setCount(tray.length, keys.ask, panel.isOpen()); // the panel shows them itself
     drawMarks();
   }
 
@@ -370,9 +372,10 @@
   function remember() {
     if (!self) return;
     const now = { id: active, open: panel.isOpen() };
-    const old = seen.get(self);
-    if (old && old.id === now.id && old.open === now.open) return;
     seen.set(self, now);
+    const mark = JSON.stringify([self, now]); // the background keeps one per tab, so each move counts
+    if (mark === remember.last) return;
+    remember.last = mark;
     ask('panel', { self, ...now });
   }
 
@@ -391,6 +394,21 @@
     cards.place();
     draw();
     if (inside && !still) toBox();
+  }
+  // Where the person last put the focus: an element, a side chat's frame, or null for the plain page.
+  let lastFocus = null;
+  addEventListener('pointerdown', () => (lastFocus = null), true);
+  addEventListener('focusin', (e) => {
+    const el = e.composedPath()[0];
+    if (el.localName !== 'iframe') lastFocus = el;
+  }, true);
+  function giveBack() {
+    const el = lastFocus;
+    const f = el && el.localName === 'iframe' && frameOf(el);
+    if (f && f.side && !f.el.inert) return f.side.focus();
+    window.focus();
+    if (el && !f && el.isConnected) el.focus({ preventScroll: true });
+    else if (shadow.activeElement) shadow.activeElement.blur();
   }
   function toBox() {
     window.focus();

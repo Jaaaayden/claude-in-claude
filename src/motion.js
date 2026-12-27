@@ -17,7 +17,8 @@
     return el.animate(frames, { duration: ms, easing: SPRING, ...more });
   }
 
-  // `sheet` grows out of `from` until it covers its own place, while `content` fades in on top.
+  // `sheet` grows out of `from` until it covers its own place, and `content` fades in on it. Both
+  // need transform-origin 0 0.
   // Returns { back(), over } where back() turns it around from wherever it is now.
   function grow(sheet, content, from) {
     if (still.matches) return null;
@@ -29,14 +30,8 @@
     const base = { duration: 340, easing: SPRING, fill: 'both' };
     const list = [
       sheet.animate([{ transform: small, opacity: 0.4 }, { opacity: 1, offset: 0.2 }, { transform: 'none', opacity: 1 }], base),
-      content.animate(
-        [
-          { transform: `translate(${dx * 0.12}px, ${dy * 0.12}px) scale(.94)`, opacity: 0 },
-          { opacity: 0, offset: 0.15 },
-          { transform: 'none', opacity: 1 },
-        ],
-        base
-      ),
+      // The same path, so nothing shows outside the sheet.
+      content.animate([{ transform: small, opacity: 0 }, { opacity: 0, offset: 0.2 }, { opacity: 1, offset: 0.65 }, { transform: 'none', opacity: 1 }], base),
     ];
     const run = {
       list,
@@ -58,12 +53,5 @@
     return run;
   }
 
-  // Moves `el` from where it was (left edge `was`) to where the layout has just put it.
-  function slideFrom(el, was) {
-    if (!el) return null;
-    const dx = was - el.getBoundingClientRect().left;
-    return Math.abs(dx) < 1 ? null : play(el, [{ transform: `translateX(${dx}px)` }, { transform: 'none' }], 340);
-  }
-
-  RH.motion = { on: () => !still.matches, SPRING, play, grow, slideFrom };
+  RH.motion = { on: () => !still.matches, SPRING, play, grow };
 })();

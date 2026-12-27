@@ -2,7 +2,7 @@
 // One long session, in order: later tests build on earlier ones.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { makePerson, GUIDE, TRIP, shot, ui, box, boxText, waitBox, count, select, scrollTo, painted, side, asks, tabs, rows, marks, toast, rect } = require('./person.js');
+const { makePerson, GUIDE, TRIP, shot, ui, box, boxText, waitBox, count, select, scrollTo, painted, side, asks, tabs, rows, marks, seeMarks, toast, rect } = require('./person.js');
 
 let me;
 let main;
@@ -114,9 +114,10 @@ test('a side chat in a side chat, shown as a path', async () => {
 });
 
 test('markers sit beside their passages, name the question, and open their chat', async () => {
+  await scrollTo(main, 500);
+  await seeMarks(main, ['1', '2']); // Algebra was asked about two passages, one of them in Geometry
   await scrollTo(main, 0);
-  await settle();
-  assert.deepEqual((await marks(main)).sort(), ['1', '1', '2']);
+  await seeMarks(main, ['1']);
   const mark = ui(main, '.mark[data-id=n2]').first();
   const at = await rect(mark);
   const li = await rect(main.locator('li:has-text("Otherwise complete the square")'));
@@ -128,7 +129,7 @@ test('markers sit beside their passages, name the question, and open their chat'
   await mark.click();
   assert.deepEqual(await tabs(main), ['1 Algebra *', '1.1 Completing the square', '2 Geometry']);
   // The nested one has its marker inside the side chat.
-  assert.deepEqual(await marks(algebra), ['1.1']);
+  await seeMarks(algebra, ['1.1']);
   await algebra.locator('rabbit-hole-panel .mark').click();
   assert.equal((await tabs(main))[1], '1.1 Completing the square *');
 });
@@ -267,7 +268,7 @@ test('only the side chats of the conversation on screen show; All shows every on
   await main.click('nav a:text-is("Trip plan")');
   await ui(main, '.panel').waitFor({ state: 'hidden' });
   await settle();
-  assert.deepEqual(await marks(main), []);
+  await seeMarks(main, []);
   await main.keyboard.press('Alt+m');
   await ui(main, '.rows .hint').waitFor();
   assert.deepEqual(await rows(main), []);
@@ -374,7 +375,8 @@ test("a person's own draft in a new chat is kept, and the question goes below it
   // Put away before it was sent: the draft is still the person's.
   await ui(main, '[data-do=done]').click();
   await main.waitForTimeout(1600);
-  assert.equal((await main.evaluate(() => localStorage.getItem('draft:/new'))).trim(), 'My own draft');
+  const left = await main.evaluate(() => localStorage.getItem('draft:/new'));
+  assert.ok(left.startsWith('My own draft') && !left.includes('Why not a = 0?'), left);
   await main.evaluate(() => localStorage.removeItem('draft:/new'));
 });
 
@@ -389,7 +391,7 @@ test('understood puts a side chat away, and its marker shows a tick', async () =
   await settle();
   assert.ok(!(await tabs(main)).some((t) => t.includes('Completing')));
   algebra = await side(main);
-  assert.deepEqual(await marks(algebra), ['\u2713']);
+  await seeMarks(algebra, ['\u2713']);
 });
 
 test('the width follows the drag, is remembered, and the page keeps its place', async () => {

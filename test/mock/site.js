@@ -85,7 +85,7 @@ function makeSite() {
       return route.fulfill({ contentType: types[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
     }
     if (req.resourceType() !== 'document') return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': csp, 'x-frame-options': site.flags.deny ? 'DENY' : 'SAMEORIGIN' }, body: html(site.flags) });
+    return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': site.flags.deny ? csp.replace("ancestors 'self'", "ancestors 'none'") : csp }, body: html(site.flags) });
   };
   return site;
 }

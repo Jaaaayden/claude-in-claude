@@ -37,7 +37,7 @@ kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; border: 1px solid var(
 /* the panel */
 .panel { position: fixed; top: 8px; right: 8px; bottom: 8px; z-index: 2147482500; }
 .sheet { position: absolute; inset: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); transform-origin: 0 0; }
-.inner { position: absolute; inset: 1px; border-radius: 13px; overflow: hidden; display: flex; flex-direction: column; }
+.inner { position: absolute; inset: 1px; transform-origin: 0 0; border-radius: 13px; overflow: hidden; display: flex; flex-direction: column; }
 .bar { display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 6px; flex: none; }
 .tabs { flex: 1; display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 3px; }
 .tab { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 92px; max-width: 190px; border-color: transparent; padding: 4px 9px 4px 5px; color: var(--soft); }

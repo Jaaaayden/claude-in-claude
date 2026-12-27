@@ -40,6 +40,15 @@
     },
   };
 
+  // claude.ai puts the focus in its message box when it starts, and `inert` does not stop a script from
+  // doing that. A frame nobody opened hands it back, or what is typed in the main chat would be lost.
+  // Later, so our own work on the box is done first.
+  addEventListener('focusin', () => {
+    const h = hub();
+    if (h && !el.inert) h.focusIn(el);
+    else setTimeout(() => el.inert && document.hasFocus() && hub() && hub().giveBack());
+  }, true);
+
   // On window, at document_start, so this runs before the page's own shortcuts.
   let warm = false;
   addEventListener('keydown', (e) => {
