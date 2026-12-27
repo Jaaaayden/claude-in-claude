@@ -43,6 +43,10 @@ const chats = {
     title: 'Math study guide',
     messages: [{ role: 'user', html: p('Make me a math study guide: algebra, geometry, calculus.') }, { role: 'assistant', html: guide }, ...later],
   },
+  'cccc3333-trip-plan': {
+    title: 'Trip plan',
+    messages: [{ role: 'user', html: p('Plan two days in Lisbon.') }, { role: 'assistant', html: '<h2>Day one</h2>' + p('Start in Alfama before the heat, then take the tram up to the castle.') + '<h2>Day two</h2>' + p('Take the train to Sintra early, and book the palace ahead.') }],
+  },
 };
 
 // Canned answers, picked by a word in the question.

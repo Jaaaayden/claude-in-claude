@@ -1,13 +1,15 @@
 // The mock chat page. It copies the traits of claude.ai that matter here: a ProseMirror message box
 // where Enter sends, answers written piece by piece with their nodes replaced, only nearby messages
-// kept on the page, its own popup on selection, and moving between chats without a page load.
+// kept on the page, its own popup on selection, moving between chats without a page load, unsent text
+// that comes back later, a model picker, a panel of its own for artifacts, and a hidden first line in
+// every answer. It can be framed by its own site only.
 import { EditorState } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { Schema } from 'prosemirror-model';
 import { keymap } from 'prosemirror-keymap';
 import { baseKeymap } from 'prosemirror-commands';
 
-const flags = window.MOCK; // { noBox, dark, wipeBox, draft }
+const flags = window.MOCK; // { noBox, dark, wipeBox, draft, slow, deny }
 const $ = (s) => document.querySelector(s);
 const list = $('#list');
 const inner = $('#rows');
@@ -23,22 +25,60 @@ const schema = new Schema({
 });
 const typed = () => editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n');
 
+// Unsent text is stored a moment after typing, per chat, and shared by every tab and frame.
+const draftKey = () => 'draft:' + location.pathname;
+let keep = 0;
+function edited() {
+  $('#send').hidden = !typed().trim();
+  clearTimeout(keep);
+  const key = draftKey();
+  keep = setTimeout(() => (typed().trim() ? localStorage.setItem(key, typed()) : localStorage.removeItem(key)), 300);
+}
+
+const models = ['Opus 5.6 High', 'Haiku 4.5'];
+function pickModel(name) {
+  $('#model').textContent = name.replace(' High', '');
+  $('#model').setAttribute('aria-label', 'Model: ' + name);
+  $('#menu').hidden = true;
+}
+if ($('#model')) {
+  for (const m of models) {
+    const b = document.createElement('button');
+    b.setAttribute('role', 'menuitemradio');
+    b.textContent = m;
+    b.addEventListener('click', () => pickModel(m));
+    $('#menu').append(b);
+  }
+  $('#model').addEventListener('click', () => ($('#menu').hidden = !$('#menu').hidden));
+  pickModel(models[0]);
+}
+$('#pane').addEventListener('click', () => ($('#artifact').hidden = !$('#artifact').hidden));
+
 function makeBox() {
   if (flags.noBox) return;
   if (editor) editor.destroy();
   $('#box').replaceChildren();
+  const text = flags.draft || localStorage.getItem(draftKey());
   editor = new EditorView($('#box'), {
-    state: EditorState.create({ schema, doc: flags.draft && schema.node('doc', null, [schema.node('paragraph', null, [schema.text(flags.draft)])]), plugins: [keymap({ Enter: () => (send(), true) }), keymap(baseKeymap)] }),
+    state: EditorState.create({ schema, doc: text ? schema.node('doc', null, text.split('\n').map((l) => schema.node('paragraph', null, l ? [schema.text(l)] : []))) : undefined, plugins: [keymap({ Enter: () => (send(), true) }), keymap(baseKeymap)] }),
+    dispatchTransaction(tr) {
+      editor.updateState(editor.state.apply(tr));
+      if (tr.docChanged) edited();
+    },
     attributes: { 'data-testid': 'chat-input', role: 'textbox', 'aria-label': 'Write your prompt to Claude', class: 'tiptap ProseMirror' },
   });
+  $('#send').hidden = !typed().trim();
+  editor.focus(); // the real page takes the focus too
 }
 
 async function send() {
   const text = typed().trim();
   if (!text) return;
   const id = location.pathname.startsWith('/chat/') ? location.pathname.slice(6) : null;
-  const got = await (await fetch('/mock/send', { method: 'POST', body: JSON.stringify({ id, text }) })).json();
+  const got = await (await fetch('/mock/send', { method: 'POST', body: JSON.stringify({ id, text, model: $('#model').getAttribute('aria-label').slice(7) }) })).json();
   editor.dispatch(editor.state.tr.delete(0, editor.state.doc.content.size));
+  clearTimeout(keep);
+  localStorage.removeItem(draftKey());
   if (!id) history.pushState({}, '', '/chat/' + got.id);
   await open(got.id, true);
 }
@@ -53,8 +93,12 @@ function row(i) {
   el.className = 'row ' + m.role;
   el.innerHTML = m.role === 'user'
     ? '<div class="bubble" data-testid="user-message"></div>'
-    : '<div data-testid="assistant-message" class="font-claude-response"><h2 class="sr-only">Claude responded</h2><div class="md"></div></div><div class="tools"><button>Copy</button><button>Retry</button></div>';
+    : '<div data-testid="assistant-message" class="font-claude-response"><h2 class="lead"></h2><div class="md"></div></div><div class="tools"><button>Copy</button><button>Retry</button></div>';
   el.querySelector('.bubble, .md').innerHTML = m.html;
+  if (m.role !== 'user') {
+    el.querySelector('.lead').textContent = 'Claude responded: ' + el.querySelector('.md').textContent.slice(0, 60);
+    el.firstElementChild.dataset.isStreaming = String(!!m.writing);
+  }
   return el;
 }
 function measure() {
@@ -95,13 +139,14 @@ async function open(id, stream) {
   const full = last.html;
   if (stream) {
     for (let n = 1; n <= 6; n++) {
+      last.writing = n < 6;
       const cut = full.lastIndexOf('</p>', (full.length * n) / 6);
       last.html = n === 6 ? full : cut > 0 ? full.slice(0, cut + 4) : '<p>...</p>';
       inner.replaceChildren();
       measure();
       draw();
       list.scrollTop = tops.at(-2) - 80; // the new answer near the top of the view
-      await new Promise((r) => setTimeout(r, 90));
+      await new Promise((r) => setTimeout(r, flags.slow || 90));
     }
   } else {
     measure();
@@ -137,7 +182,7 @@ document.querySelectorAll('nav a').forEach((a) => a.addEventListener('click', (e
   route();
 }));
 addEventListener('popstate', () => route());
-const route = () => open(location.pathname.startsWith('/chat/') ? location.pathname.slice(6) : null);
+const route = () => (editor && makeBox(), open(location.pathname.startsWith('/chat/') ? location.pathname.slice(6) : null));
 
 // The box appears a little after the page, as on the real site.
 setTimeout(makeBox, 200);

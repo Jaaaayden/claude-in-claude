@@ -11,7 +11,7 @@ for (const m of ['state', 'view', 'model', 'transform', 'keymap', 'commands'].ma
   imports[m] = '/mock/lib/' + m + '/' + (pkg.module || pkg.main).replace(/^\.\//, '');
 }
 // A strict policy, as large sites have: our panel must not depend on the page allowing its styles.
-const csp = "default-src 'self'; script-src 'self' 'nonce-m'; style-src-elem 'self' 'nonce-m'; style-src-attr 'unsafe-inline'";
+const csp = "default-src 'self'; script-src 'self' 'nonce-m'; style-src-elem 'self' 'nonce-m'; style-src-attr 'unsafe-inline'; frame-ancestors 'self'";
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 
 const html = (flags) => `<!doctype html><html lang="en"${flags.dark ? ' data-mode="dark"' : ''}><head><meta charset="utf-8"><title>Claude</title>
@@ -23,9 +23,15 @@ const html = (flags) => `<!doctype html><html lang="en"${flags.dark ? ' data-mod
 [data-mode=dark] { --bg:#262624; --ink:#ece9e0; --line:#44423c; --side:#1f1e1c; --field:#30302e; }
 * { box-sizing:border-box } [hidden] { display:none !important }
 body { margin:0; height:100vh; display:flex; font:16px/1.6 Georgia,serif; background:var(--bg); color:var(--ink); overflow:hidden }
-nav { width:230px; background:var(--side); border-right:1px solid var(--line); padding:14px; font:14px system-ui; display:flex; flex-direction:column; gap:10px }
+aside { width:230px; background:var(--side); border-right:1px solid var(--line); overflow:hidden; flex:none }
+nav { width:230px; padding:14px; font:14px system-ui; display:flex; flex-direction:column; gap:10px }
 nav a { color:inherit; text-decoration:none }
-@media (max-width:800px) { nav { display:none } }
+#opener { display:none; border:0; background:none; color:inherit; font-size:16px }
+@media (max-width:800px) { aside { width:0; border:0 } #opener { display:block } }
+#artifact { flex:1; min-width:0; border-left:1px solid var(--line); padding:20px; background:var(--side); font:14px system-ui }
+#model { font:13px system-ui; background:none; border:0; color:inherit; opacity:.8; padding:8px } #menu { position:absolute; bottom:70px; right:40px; background:var(--field); border:1px solid var(--line); border-radius:10px; padding:6px; font:13px system-ui; display:grid }
+#menu button { border:0; background:none; color:inherit; text-align:left; padding:6px 12px }
+.lead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 main { flex:1; display:flex; flex-direction:column; min-width:0; position:relative }
 header { height:48px; display:flex; align-items:center; justify-content:space-between; padding:0 16px; font:600 14px system-ui; flex:none }
 #list { flex:1; overflow-y:auto; position:relative } .empty #list { flex:0 }
@@ -39,19 +45,20 @@ pre { background:var(--side); padding:12px; border-radius:8px; font-size:13px; o
 #hello { font-size:28px; text-align:center; margin:22vh 0 20px }
 fieldset { border:1px solid var(--line); background:var(--field); border-radius:16px; width:calc(100% - 32px); max-width:720px; margin:0 auto 16px; padding:12px; min-width:0 }
 .ProseMirror { outline:none; min-height:44px; max-height:260px; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere } .ProseMirror p { margin:0; min-height:1.6em }
-#send { float:right; border:0; border-radius:8px; background:#c6613f; color:#fff; width:34px; height:34px; font-size:18px }
+#tools { display:flex; justify-content:flex-end; align-items:center; gap:8px; min-height:34px }
+#send { border:0; border-radius:8px; background:#c6613f; color:#fff; width:34px; height:34px; font-size:18px }
 #reply { position:fixed; font:13px system-ui; background:var(--ink); color:var(--bg); border:0; border-radius:8px; padding:6px 12px }
 </style></head><body class="empty">
-<nav><b>Claude (mock)</b><a href="/new">New chat</a><a href="/chat/aaaa1111-study-guide">Math study guide</a></nav>
-<main><header><span id="title"></span><span>Share</span></header>
+<aside><nav aria-label="Sidebar"><b>Claude (mock)</b><a href="/new">New chat</a><a href="/chat/aaaa1111-study-guide">Math study guide</a><a href="/chat/cccc3333-trip-plan">Trip plan</a></nav></aside>
+<main><header><button id="opener" data-testid="sidebar-compact-trigger" aria-label="Open sidebar">&#9776;</button><span id="title"></span><button data-testid="side-panel-toggle" id="pane">Panel</button></header>
 <div id="hello" hidden>How can I help you today?</div>
 <div id="list"><div id="rows"></div></div>
-${flags.noBox ? '' : '<fieldset><div id="box"></div><button id="send" data-testid="chat-input-send" aria-label="Send message">&#8593;</button></fieldset>'}
-<button id="reply" hidden>Reply</button></main>
+${flags.noBox ? '' : '<fieldset><div id="box"></div><div id="tools"><button id="model" data-testid="model-selector-dropdown" aria-haspopup="menu"></button><button id="send" hidden data-testid="chat-input-send" aria-label="Send message">&#8593;</button></div></fieldset><div id="menu" role="menu" hidden></div>'}
+<button id="reply" hidden>Reply</button></main><section id="artifact" hidden>An artifact opens here, in claude.ai's own panel.</section>
 <script type="module" src="/mock/page.js"></script></body></html>`;
 
 function makeSite() {
-  const site = { sent: [], requests: [], flags: {}, chats: structuredClone(chats) };
+  const site = { sent: [], models: [], requests: [], flags: {}, chats: structuredClone(chats) };
   let n = 0;
   const json = (route, body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -62,8 +69,9 @@ function makeSite() {
     site.requests.push(req.method() + ' ' + url.pathname);
     if (url.hostname !== 'claude.ai') return route.abort();
     if (url.pathname === '/mock/send') {
-      const { id, text } = JSON.parse(req.postData());
+      const { id, text, model } = JSON.parse(req.postData());
       site.sent.push(text);
+      site.models.push(model);
       const key = id || 'bbbb000' + ++n + '-side-question';
       const chat = (site.chats[key] = site.chats[key] || { title: text.slice(0, 40).split('\n')[0], messages: [] });
       const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -77,7 +85,7 @@ function makeSite() {
       return route.fulfill({ contentType: types[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
     }
     if (req.resourceType() !== 'document') return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': csp }, body: html(site.flags) });
+    return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': csp, 'x-frame-options': site.flags.deny ? 'DENY' : 'SAMEORIGIN' }, body: html(site.flags) });
   };
   return site;
 }

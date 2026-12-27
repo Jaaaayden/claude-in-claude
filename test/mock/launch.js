@@ -19,13 +19,13 @@ function findChromium() {
   throw new Error('No Chromium found: set CHROMIUM to its path');
 }
 
-async function launch(profile, site, { headless = true } = {}) {
+async function launch(profile, site, { headless = true, ext = EXT, more = [] } = {}) {
   const context = await chromium.launchPersistentContext(profile, {
     executablePath: findChromium(),
     headless,
     viewport: null,
     ignoreDefaultArgs: ['--disable-extensions'],
-    args: ['--disable-extensions-except=' + EXT, '--load-extension=' + EXT, '--screen-info={1920x1040}',
+    args: ['--disable-extensions-except=' + ext, '--load-extension=' + ext, ...more, '--screen-info={1920x1040}',
       // No name resolves, so this browser cannot reach the real claude.ai or anything else. Routed
       // requests never get that far. Needed: a window opened by the extension starts loading before
       // Playwright's routing is attached to it.
