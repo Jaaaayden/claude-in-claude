@@ -42,7 +42,11 @@ header { height:48px; display:flex; align-items:center; justify-content:space-be
 .tools button { font:12px system-ui; background:none; border:0; color:inherit; opacity:.6 }
 table { border-collapse:collapse } td,th { border:1px solid var(--line); padding:4px 12px }
 pre { background:var(--side); padding:12px; border-radius:8px; font-size:13px; overflow:auto }
-#hello { font-size:28px; text-align:center; margin:22vh 0 20px } .empty main { overflow-y:auto } .empty main > * { flex-shrink:0 }
+#hello { text-align:center; margin:22vh 0 20px } #hello h1 { font-size:28px; font-weight:400; margin:0 }
+#corner { position:absolute; top:8px; right:12px } #corner button { width:32px; height:32px; border:0; background:none; color:inherit; font-size:18px }
+#snow { position:fixed; inset:0; width:100%; height:100%; pointer-events:none }
+#recent { width:calc(100% - 32px); max-width:640px; margin:0 auto 20px; font:14px system-ui } #recent div { display:flex; justify-content:space-between } #recent a { color:inherit } #recent div + div a { width:48%; height:130px; border:1px solid var(--line); border-radius:12px; padding:90px 12px 0; background:var(--side) }
+#limit { width:calc(100% - 32px); max-width:720px; margin:0 auto 8px; padding:8px 12px; border:1px solid var(--line); border-radius:10px; font:13px system-ui } .empty main { overflow-y:auto } .empty main > * { flex-shrink:0 }
 fieldset { border:1px solid var(--line); background:var(--field); border-radius:16px; width:calc(100% - 32px); max-width:720px; margin:0 auto 16px; padding:12px; min-width:0 }
 .ProseMirror { outline:none; min-height:44px; max-height:260px; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere } .ProseMirror p { margin:0; min-height:1.6em }
 #tools { display:flex; justify-content:flex-end; align-items:center; gap:8px; min-height:34px }
@@ -51,9 +55,12 @@ fieldset { border:1px solid var(--line); background:var(--field); border-radius:
 ${flags.fixed ? 'body { display:block } #app { position:fixed; inset:0; width:100vw; display:flex } #app > main { flex:1 }' : ''}
 </style></head><body class="empty">${flags.fixed ? '<div id="app">' : ''}
 <aside><nav aria-label="Sidebar"><b>Claude (mock)</b><a href="/new">New chat</a><a href="/chat/aaaa1111-study-guide">Math study guide</a><a href="/chat/cccc3333-trip-plan">Trip plan</a></nav></aside>
-<main><header><button id="opener" data-testid="sidebar-compact-trigger" aria-label="Open sidebar">&#9776;</button><span id="title"></span><button data-testid="side-panel-toggle" id="pane">Panel</button></header>
-<div id="hello" hidden>How can I help you today?</div>
+<main><header><button id="opener" data-testid="sidebar-compact-trigger" aria-label="Open sidebar">&#9776;</button><span id="title" data-testid="chat-title-menu"></span><button data-testid="side-panel-toggle" id="pane">Panel</button></header>
+<div id="corner" class="home" hidden><button aria-label="Snow">&#10052;</button><button aria-label="Incognito">&#9786;</button></div>
+<div id="hello" class="home" hidden><h1>Hey there, person</h1></div><canvas id="snow" class="home" hidden></canvas>
 <div id="list"><div id="rows"></div></div>
+<div id="recent" class="home" hidden><div><span>Recent artifacts</span><a href="/new">View all</a></div><div><a href="/new">Japan trip guide</a><a href="/new">Error analysis review</a></div></div>
+${flags.notice ? '<div id="limit">You are close to your limit. It resets at 3 pm.</div>' : ''}
 ${flags.noBox ? '' : '<fieldset><div id="box"></div><div id="tools"><button id="model" data-testid="model-selector-dropdown" aria-haspopup="menu"></button><button id="send" hidden data-testid="chat-input-send" aria-label="Send message">&#8593;</button></div></fieldset><div id="menu" role="menu" hidden></div>'}
 <button id="reply" hidden>Reply</button></main><section id="artifact" hidden>An artifact opens here, in claude.ai's own panel.</section>${flags.fixed ? '</div>' : ''}
 <script type="module" src="/mock/page.js"></script></body></html>`;

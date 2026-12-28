@@ -39,11 +39,11 @@ let geometry;
 test('a question opens a side chat beside the page, filled and not sent', async () => {
   await main.keyboard.press('Alt+q');
   await ui(main, 'textarea').waitFor();
-  await ui(main, '.fold summary').click();
   assert.equal(await ui(main, 'input#s').inputValue(), 'Algebra');
   await settle();
   await shot(main, '02-ask');
   await main.keyboard.press('Escape');
+  await settle();
   const before = await rect(main.locator('fieldset'));
   algebra = await asks(main, main, 'Why add that square?', { mode: 'sections' });
   await toast(main, 'press Send');
@@ -127,12 +127,20 @@ test('markers sit beside their passages, name the question, and open their chat'
   await ui(main, '.tip').waitFor();
   assert.match(await ui(main, '.tip').innerText(), /Algebra\s+Why add that square\?/);
   await shot(main, '05-marker');
+  await mark.click(); // it is on show: closed
+  await settle();
+  assert.equal(await ui(main, '.pane.on').count(), 1);
   await mark.click();
+  await settle();
   assert.deepEqual(await tabs(main), ['1 Algebra *', '1.1 Completing the square', '2 Geometry']);
   // The nested one has its marker inside the side chat.
   await algebra.getByText('The left side becomes a perfect square.').last().scrollIntoViewIfNeeded(); // a short side chat may not show it yet
   await seeMarks(algebra, ['1.1']);
+  await algebra.locator('rabbit-hole-panel .mark').click(); // closes it, as in the main chat
+  await settle();
+  assert.equal(await ui(main, '.pane.on').count(), 1);
   await algebra.locator('rabbit-hole-panel .mark').click();
+  await settle();
   assert.equal((await tabs(main))[1], '1.1 Completing the square *');
 });
 

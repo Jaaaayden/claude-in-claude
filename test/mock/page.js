@@ -127,7 +127,8 @@ list.addEventListener('scroll', draw);
 addEventListener('resize', () => chat && (measure(), inner.replaceChildren(), draw()));
 
 async function open(id, stream) {
-  $('#hello').hidden = !!id;
+  document.querySelectorAll('.home').forEach((el) => (el.hidden = !!id));
+  $('header').hidden = !id;
   chat = id ? await (await fetch('/mock/chat/' + id)).json() : null;
   if (chat && chat.error) chat = null;
   document.title = (chat ? chat.title : 'New chat') + ' - Claude';
@@ -188,4 +189,7 @@ const route = () => (editor && makeBox(), open(location.pathname.startsWith('/ch
 setTimeout(makeBox, 200);
 if (flags.wipeBox) setTimeout(makeBox, 900);
 await route();
+const pen = $('#snow').getContext('2d');
+pen.fillStyle = '#999';
+for (let i = 0; i < 40; i++) pen.fillRect((i * 37) % 300, (i * 53) % 150, 1, 1);
 window.ready = true;

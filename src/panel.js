@@ -13,6 +13,7 @@
     more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
     columns: 'M3 3.5h10v9H3zM8 3.5v9',
     stack: 'M3 3.5h10v9H3zM3 8h10',
+    bell: 'M8 2.6a3.6 3.6 0 0 0-3.6 3.6c0 3.2-1.4 4.4-1.4 4.4h10s-1.4-1.2-1.4-4.4A3.6 3.6 0 0 0 8 2.6zM6.8 12.8a1.3 1.3 0 0 0 2.4 0',
   };
   function icon(name) {
     const make = (tag, attrs) => {
@@ -25,6 +26,8 @@
     return svg;
   }
 
+  RH.icon = icon;
+
   RH.makePanel = function (shadow, act) {
     const sheet = h('div', { class: 'sheet' });
     const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'Side chats' });
@@ -35,16 +38,16 @@
     const stage = h('div', { class: 'stage' });
     const list = h('div', { class: 'list', hidden: true });
     const inner = h('div', { class: 'inner' }, h('div', { class: 'bar' }, tabs, wayButton, listButton, closeButton), strip, stage, list);
-    const grip = h('div', { class: 'grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Panel width', tabIndex: 0, title: 'Drag to resize' });
+    const grip = h('div', { class: 'grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Panel width', tabIndex: 0, title: 'Drag to resize, double-click to fill the free space' });
     const el = h('section', { class: 'panel', role: 'complementary', 'aria-label': 'Side chats', hidden: true }, sheet, inner, grip);
     const scrim = h('button', { class: 'scrim', hidden: true, onclick: () => act.closePanel() }, h('span', {}, 'Back to the chat'));
     shadow.append(scrim, el);
     const panes = RH.makePanes(stage, act, icon, (on) => el.classList.toggle('sizing', on));
 
-    let wanted = RH.PANEL.best; // the width of one side chat
+    let wanted = null; // the width the person chose for one side chat; null: what is free
     let stacked = false; // the person wants them on top of each other
     let ids = []; // the side chats on show
-    let size = { side: 'beside', width: wanted, cols: 1, dim: false };
+    let size = { side: 'beside', width: RH.PANEL.best, cols: 1, dim: false };
     let shown = false;
     let run = null; // the opening or closing movement
 
@@ -117,18 +120,29 @@
       grip.setAttribute('aria-valuenow', String(size.width));
       if (done) act.keepWidth(wanted);
     }
+    grip.addEventListener('dblclick', () => {
+      wanted = null;
+      act.keepWidth(null);
+      makeRoom(true);
+      panes.show(ids, size.cols);
+    });
     grip.addEventListener('pointerdown', (e) => {
       if (e.button) return;
       e.preventDefault();
       grip.setPointerCapture(e.pointerId);
       el.classList.add('sizing'); // the frames must not swallow the drag
       const off = e.clientX - el.getBoundingClientRect().left;
-      const move = (m) => setWidth(innerWidth - m.clientX + off);
+      let moved = false; // a click is not a choice of width
+      const move = (m) => {
+        if (!moved && Math.abs(m.clientX - e.clientX) < 3) return;
+        moved = true;
+        setWidth(innerWidth - m.clientX + off);
+      };
       grip.addEventListener('pointermove', move);
       grip.addEventListener('lostpointercapture', () => {
         el.classList.remove('sizing');
         grip.removeEventListener('pointermove', move);
-        setWidth(size.width, true);
+        if (moved) setWidth(size.width, true);
       }, { once: true });
     });
     addEventListener('resize', () => {
@@ -206,17 +220,19 @@
 
     // s: { chats, active, view: 'chat' | 'list', all, query, groups, self, popped, busy, tray, keys, paths }
     let state = null;
+    const WORD = { busy: 'Answering', new: 'Answer ready' };
     let scrolledTo = null;
     function render(s) {
       state = s;
-      redraw(tabs, () => s.chats.filter((c) => !c.understood || ids.includes(c.id)).map((c) => {
+      RH.motion.flip(tabs, () => redraw(tabs, () => s.chats.filter((c) => !c.understood || ids.includes(c.id)).map((c) => {
         const up = ids.includes(c.id) && s.view === 'chat';
+        const state = s.busy.get(c.id);
         return h('button', {
-          class: 'tab ' + (up ? 'up ' : '') + (s.busy.get(c.id) || ''), 'data-key': c.id, 'data-id': c.id,
-          'aria-pressed': String(up), 'aria-current': String(up && c.id === s.active), title: (c.subject || 'Untitled') + ': ' + (c.question || 'Please explain this.'),
-          onclick: () => act.open(c.id, {}),
-        }, h('span', { class: 'num' }, c.n), h('span', { class: 'name' }, c.subject || 'Untitled'), h('span', { class: 'dot', 'aria-hidden': 'true' }));
-      }));
+          class: 'tab ' + (up ? 'up ' : '') + (state || ''), 'data-key': c.id, 'data-id': c.id,
+          'aria-pressed': String(up), 'aria-current': String(up && c.id === s.active), title: (c.subject || 'Untitled') + ': ' + (c.question || 'Please explain this.') + (state ? '\n' + WORD[state] : ''),
+          onclick: () => act.toggleChat(c.id, null, true),
+        }, h('span', { class: 'num' }, c.n), h('span', { class: 'name' }, c.subject || 'Untitled'), state ? h('span', { class: 'dot', role: 'img', 'aria-label': WORD[state] }) : '');
+      })));
       const on = tabs.querySelector('[aria-current=true]');
       if (on && scrolledTo !== s.active) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       scrolledTo = s.active;
@@ -244,13 +260,13 @@
     // --- the list --------------------------------------------------------------------------------
 
     let picked = null;
-    let forget = null; // waiting for a second press before it is removed
     const search = h('input', { type: 'text', class: 'search', placeholder: 'Search, e.g. algebra', 'aria-label': 'Search side chats', oninput: () => act.search(search.value) });
     const rowsBox = h('div', { class: 'rows', role: 'tree', 'aria-label': 'Side chats' });
     const scope = h('div', { class: 'scope', role: 'group', 'aria-label': 'Which side chats' });
     list.append(h('div', { class: 'top' }, scope, search), rowsBox, h('div', { class: 'foot' }, h('span', { class: 'grow' }),
       h('button', { class: 'plain', onclick: () => act.showKeys() }, 'Hotkeys'), h('button', { class: 'plain', onclick: () => act.showCheck() }, 'Check this page')));
 
+    let scopeWas = null;
     const groupsNow = () => (state.all ? state.groups : state.chats.length ? [{ chat: null, rows: state.chats }] : []);
     const rowsNow = () => groupsNow().flatMap((g) => g.rows);
 
@@ -262,7 +278,10 @@
       if (search.value !== s.query) search.value = s.query;
       redraw(scope, () => [['This conversation', false], ['All conversations', true]].map(([label, all]) =>
         h('button', { 'data-key': label, 'aria-pressed': String(s.all === all), onclick: () => act.showAll(all) }, label)));
-      redraw(rowsBox, () => {
+      // Only a change of the list itself moves things, not typing in the search or another scope.
+      const same = scopeWas === s.all + s.query;
+      scopeWas = s.all + s.query;
+      (same ? (f) => RH.motion.flip(rowsBox, f) : (f) => f())(() => redraw(rowsBox, () => {
         if (!rows.length) {
           return [s.all && s.query
             ? h('p', { class: 'hint' }, 'Nothing found for \u201c' + s.query + '\u201d')
@@ -273,18 +292,18 @@
             h('span', {}, g.chat.subject || 'Untitled'), g.chat.id === s.self ? h('i', {}, 'on screen') : ''),
           ...g.rows.map(row),
         ].filter(Boolean));
-      });
+      }));
     }
 
     function row(r) {
       const s = state;
       const on = r.id === picked;
-      const word = r.understood ? 'Understood' : s.popped.has(r.id) ? 'In a window' : ids.includes(r.id) ? 'Open' : r.url ? '' : 'Not sent';
+      const word = r.understood ? 'Understood' : s.popped.has(r.id) ? 'In a window' : s.busy.get(r.id) ? WORD[s.busy.get(r.id)] : ids.includes(r.id) ? 'Open' : r.url ? '' : 'Not sent';
       const acts = on && [
         h('button', { 'data-key': 'o' + r.id, onclick: () => act.open(r.id, {}) }, 'Open', h('kbd', {}, 'Enter')),
         h('button', { 'data-key': 's' + r.id, onclick: () => act.toSource(r.id) }, 'Source', h('kbd', {}, 'J')),
         r.understood ? '' : h('button', { 'data-key': 'u' + r.id, onclick: () => act.understood(r.id) }, 'Understood', h('kbd', {}, 'U')),
-        h('button', { 'data-key': 'd' + r.id, onclick: () => drop(r.id) }, forget === r.id ? 'Press again to remove' : 'Remove', forget === r.id ? '' : h('kbd', {}, 'Del')),
+        h('button', { 'data-key': 'd' + r.id, onclick: () => drop(r.id) }, 'Remove', h('kbd', {}, 'Del')),
       ];
       return h('div', {
         class: 'row' + (r.understood ? ' done' : ''), role: 'treeitem', tabIndex: on ? 0 : -1, 'data-key': r.id, 'data-id': r.id,
@@ -298,18 +317,21 @@
     }
     function pick(id) {
       picked = id;
-      forget = null;
       drawList();
       focusList();
     }
     function drop(id) {
-      if (forget !== id) {
-        forget = id;
-        return drawList();
-      }
-      forget = null;
+      // The next one is picked, so that several can go one after the other.
+      const rows = rowsNow();
+      const i = rows.findIndex((r) => r.id === id);
+      const under = (r) => r && r.depth > rows[i].depth;
+      let k = i + 1;
+      while (under(rows[k])) k++;
+      picked = (rows[k] || rows[i - 1] || {}).id || null;
       act.remove(id);
     }
+    // After a removal the focus was on something that is gone.
+    const refocus = () => state && state.view === 'list' && shown && (!shadow.activeElement || !el.contains(shadow.activeElement)) && focusList();
     function focusList() {
       (rowsBox.querySelector('.row[aria-selected=true]') || scope.querySelector('[aria-pressed=true]')).focus();
     }
@@ -317,6 +339,7 @@
     // Keys pressed while the focus is on the panel's own parts. Returns true when it used the key.
     function key(e) {
       const on = e.composedPath()[0];
+      if ((e.ctrlKey || e.metaKey) && /^z$/i.test(e.key) && on !== search && act.undo()) return e.preventDefault(), true;
       if (e.ctrlKey || e.altKey || e.metaKey) return false;
       if (panes.key(e)) return e.preventDefault(), true;
       if (e.key === 'Escape') {
@@ -349,10 +372,18 @@
     }, true);
 
     return {
-      el, open, close, render, setPanes, canHold, key, focusList, setWidth, check, setStacked,
+      el, open, close, render, setPanes, canHold, key, focusList, setWidth, check, setStacked, refocus, setSizes: panes.setSizes,
       addFrame: panes.addFrame, dropFrame: panes.dropFrame, say: panes.say, paneRect: panes.rect, closeMenu: panes.closeMenu,
       setColumn: (width) => (wanted = width),
       isOpen: () => shown,
+      chipRect: (id) => tabs.querySelector(`[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect() || null,
+      rect: () => el.getBoundingClientRect(),
+      // One gentle ring where an answer has just come in.
+      ring(id) {
+        const { play } = RH.motion;
+        play(el.querySelector(`.pane.on[data-id="${CSS.escape(id)}"] .bell svg`), [0, -16, 13, -8, 5, 0].map((d) => ({ transform: `rotate(${d}deg)` })), 900, { easing: 'ease-in-out' });
+        play(tabs.querySelector(`[data-id="${CSS.escape(id)}"] .dot`), [{ transform: 'none' }, { transform: 'scale(1.9)' }, { transform: 'none' }], 900, { easing: 'ease-in-out' });
+      },
       covers: () => !!size.dim, // the chat behind cannot be used
       focusTab: () => (tabs.querySelector('[aria-current=true]') || closeButton).focus(),
       about: () => size.side + ' ' + size.width + ' x' + size.cols,
@@ -361,7 +392,7 @@
         if (!shown) return null;
         const p = state && state.view === 'chat' && state.active && !run && panes.rect(state.active);
         const at = p && p.width ? p : { right: innerWidth, width: size.width, top: RH.PANEL.bar };
-        return { right: innerWidth - at.right + 10, width: Math.min(380, at.width - 20), top: at.top + 44, bottom: innerHeight - 10 };
+        return { right: innerWidth - at.right + 10, width: Math.min(380, at.width - 20), top: at.top + 38, bottom: innerHeight - 10 };
       },
     };
   };

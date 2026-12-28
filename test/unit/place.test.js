@@ -45,7 +45,11 @@ const share = (view, wanted, shape, more) => {
 };
 
 test("one side chat: beside the chat, narrower next to claude.ai's own panel, else over it", () => {
-  assert.deepEqual(share(1600, 460), { side: 'beside', width: 460, cols: 1, dim: false, left: 460 });
+  // The main text goes to the left, and the space it left on both sides goes to the side chat.
+  assert.deepEqual(share(1600, null), { side: 'beside', width: 590, cols: 1, dim: false, left: 590 });
+  assert.deepEqual(share(1920, null), { side: 'beside', width: 680, cols: 1, dim: false, left: 910 }, 'as wide as reads well, no wider');
+  assert.deepEqual(share(1600, 460), { side: 'beside', width: 460, cols: 1, dim: false, left: 590 }, 'the width that was chosen');
+  assert.deepEqual(share(1280, null), { side: 'beside', width: 460, cols: 1, dim: false, left: 460 }, 'nothing to spare');
   assert.deepEqual(share(1480, 460, { own: 0.5 }), { side: 'beside', width: 340, cols: 1, dim: false, left: 340 });
   // Too cramped even then: cover their panel. The chat, on the left half, stays in sight.
   assert.deepEqual(share(1280, 460, { own: 0.5 }), { side: 'over', width: 460, cols: 1, dim: false, left: 0 });
@@ -62,7 +66,8 @@ test('several: side by side while the chat keeps enough room, else stacked', () 
   assert.deepEqual(how(1920, 2), ['beside', 2, 920]);
   assert.deepEqual(how(1536, 2), ['beside', 2, 720], 'narrower ones first');
   assert.deepEqual(how(1280, 2), ['beside', 1, 460], 'no room for two next to each other');
-  assert.deepEqual(how(1920, 3), ['beside', 3, 1080]);
+  assert.deepEqual(how(1920, 3), ['beside', 2, 920], 'boxes, not strips');
+  assert.deepEqual(how(1920, 3, { rows: 1 }), ['beside', 3, 1080]);
   assert.deepEqual(how(1920, 2, { stacked: true }), ['beside', 1, 460]);
   assert.deepEqual(how(1920, 4, { stacked: true, rows: 3 }), ['beside', 2, 920], 'four do not fit in one stack');
   assert.deepEqual(how(700, 3), ['over', 1, 460]);

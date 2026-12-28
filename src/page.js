@@ -27,6 +27,18 @@
 
   const messageBox = () => matches('messageBox').filter(shown).pop() || null;
 
+  // The message box with everything around it that belongs to it: model picker, Send.
+  function composer() {
+    const box = messageBox();
+    if (!box) return null;
+    const frame = box.closest(S.composer.css.join(','));
+    if (frame) return frame;
+    const picker = matches('modelPicker').find(shown);
+    let el = box;
+    while (picker && !el.contains(picker) && el.parentElement && el.parentElement !== document.body) el = el.parentElement;
+    return el;
+  }
+
   // The message box with its frame and Send button, as one rectangle: our panel stays off it.
   function boxArea() {
     const box = messageBox();
@@ -222,6 +234,90 @@ body > * { max-width: 100% !important; }` : '');
   function refreshed(p) {
     const [hit] = locate([p]);
     return hit.status === 'found' ? describe(hit.msg, hit.flat, hit) || p : p;
+  }
+
+  // What goes along with a passage, on the page: things that have a rectangle. mode: see seed.js.
+  function regions(passages, mode) {
+    if (mode === 'chat') return messages().map((m) => m.el);
+    const out = new Set();
+    for (const hit of locate(passages)) {
+      if (hit.status !== 'found') continue;
+      if (mode === 'answer' && hit.msg.role !== 'page') out.add(hit.msg.el);
+      else if (mode === 'passages') out.add(hit.range);
+      else {
+        const sec = RH.sectionAt(hit.flat, hit.from);
+        if (sec.to > sec.from) out.add(rangeOf(hit.flat, sec.from, sec.to));
+      }
+    }
+    return [...out];
+  }
+
+  // --- the whole chat ---------------------------------------------------------------------------
+  // Long chats keep only nearby messages on the page, so what was seen of this chat is put together here.
+  // known: [{ role, text, id }] in order. top, end: is its first, its last message in there? Only at that
+  // end of the page can one tell: a short first message is quickly gone.
+  let known = { key: null, list: [], top: false, end: false };
+  let size = 0; // characters of the whole chat, guessed from its height when not all of it was seen
+  const texts = new WeakMap(); // message -> [length of its raw text, its text]
+  function note() {
+    const key = RH.chatKey(location.href, RH.CHAT_PATH);
+    if (known.key && key !== known.key) known = { key, list: [], top: false, end: false };
+    known.key = key;
+    const now = messages();
+    if (!now.length) return known;
+    const s = scrollerOf(now[0].el);
+    const view = s === document.scrollingElement ? 0 : s.getBoundingClientRect().top;
+    const top = now[0].el.getBoundingClientRect().top - view + s.scrollTop < 260 && s.scrollTop < 2;
+    const end = s.scrollHeight - (now[now.length - 1].el.getBoundingClientRect().bottom - view + s.scrollTop) < s.clientHeight && s.scrollTop + s.clientHeight > s.scrollHeight - 2;
+    const list = now.map(({ el, role }) => {
+      const n = el.textContent.length;
+      const old = texts.get(el);
+      const text = old && old[0] === n ? old[1] : textIn(el);
+      texts.set(el, [n, text]);
+      return { role, text, id: role + text.slice(0, 80) };
+    }).filter((m) => m.text);
+    if (!list.length) return known;
+    const high = now[now.length - 1].el.getBoundingClientRect().bottom - now[0].el.getBoundingClientRect().top;
+    size = (list.reduce((n, m) => n + m.text.length, 0) / Math.max(1, high)) * s.scrollHeight;
+    // Lay it over what is known where most messages agree.
+    let best = { n: 0, at: 0 };
+    for (let at = 1 - list.length; at < known.list.length; at++) {
+      const n = list.filter((m, i) => known.list[at + i]?.id === m.id).length;
+      if (n > best.n) best = { n, at };
+    }
+    if (!best.n) known = { key, list, top, end };
+    else {
+      // What stood before the first message or after the last one was edited away.
+      const { at } = best;
+      const before = top ? [] : known.list.slice(0, Math.max(0, at));
+      const after = end ? [] : known.list.slice(at + list.length);
+      known = { key, list: [...before, ...list, ...after], top: top || (at >= 0 && known.top), end: end || (at + list.length <= known.list.length && known.end) };
+    }
+    return known;
+  }
+  // size: how many characters it has in all, as a guess unless `all`.
+  function chatSoFar() {
+    note();
+    const seen = known.list.reduce((n, m) => n + m.text.length, 0);
+    const all = known.top && known.end;
+    return { list: known.list, all, size: all ? seen : Math.max(seen, Math.round(size)) };
+  }
+
+  // Scrolls through the chat once to read all of it, and back. The person's own scrolling stops it.
+  async function readChat() {
+    const mine = ++search;
+    const first = messages()[0];
+    if (!first || chatSoFar().all) return chatSoFar();
+    const s = scrollerOf(first.el);
+    const home = s.scrollTop;
+    const step = Math.max(150, s.clientHeight * 0.7);
+    for (let top = 0, n = 0; n < 500 && mine === search; top += step, n++) {
+      s.scrollTop = top;
+      await sleep(70);
+      if (chatSoFar().all || top >= s.scrollHeight - s.clientHeight) break;
+    }
+    if (mine === search) s.scrollTop = home;
+    return chatSoFar();
   }
 
   function paint(name, ranges) {
@@ -467,7 +563,7 @@ body > * { max-width: 100% !important; }` : '');
     });
 
   RH.page = {
-    messageBox, boxArea, viewArea, isDark, chatTitle, modelName, answering, lastAnswer, textIn, unsent, sameText, takeOut, column, style, giveRoom,
+    messageBox, composer, boxArea, regions, note, chatSoFar, readChat, shown, viewArea, isDark, chatTitle, modelName, answering, lastAnswer, textIn, unsent, sameText, takeOut, column, style, giveRoom,
     messages, selected, selectionRect: () => (getSelection().isCollapsed ? null : getSelection().getRangeAt(0).getBoundingClientRect()), clearSelection: () => getSelection().removeAllRanges(), locate, refreshed, paint, goTo, fill, showSend, copy, check, waitFor, sleep,
   };
 })();

@@ -28,6 +28,10 @@
 }
 .tip b { display: block; font-size: 12.5px; }
 .tip span { color: var(--m-soft); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mark.new::before, .mark.busy::before { content: ""; position: absolute; right: -4px; top: -4px; width: 9px; height: 9px; border-radius: 50%; background: #1f9d68; box-shadow: 0 0 0 2px var(--m-bg); }
+.mark.busy::before { background: var(--m-soft); }
+.frames { position: absolute; inset: 0; }
+.frames div { position: absolute; left: 0; top: 0; border-radius: 10px; border: 1.5px solid var(--mark); background: rgba(240, 180, 20, .07); }
 .ring { position: absolute; left: 0; top: 0; border-radius: 8px; box-shadow: 0 0 0 3px var(--mark); opacity: 0; }
 `;
 
@@ -40,17 +44,25 @@
     tip.className = 'tip';
     tip.setAttribute('role', 'tooltip');
     tip.hidden = true;
-    layer.append(tip);
+    const frames = document.createElement('div'); // around what goes along with a question
+    frames.className = 'frames';
+    layer.append(frames, tip);
     shadow.append(layer);
+    if (RH.motion.on()) {
+      const css = new CSSStyleSheet();
+      css.replaceSync('.mark.busy::before { animation: mark-busy .8s ease-in-out infinite alternate; } @keyframes mark-busy { from { opacity: .3; } }');
+      shadow.adoptedStyleSheets = [...shadow.adoptedStyleSheets, css];
+    }
 
     let tray = []; // picked passages in this page
     let sources = []; // [{ id, n, subject, question, done, passage }]
     let active = []; // the side chats on show
+    let states = new Map(); // id -> 'busy' | 'new'
     let spots = []; // [{ source, el, range, msg }]
     const pool = new Map(); // key -> button, so a hovered or focused marker survives a redraw
 
     function set(next) {
-      ({ tray, sources, active } = { tray, sources, active, ...next });
+      ({ tray, sources, active, states } = { tray, sources, active, states, ...next });
       refresh();
       return lost();
     }
@@ -89,10 +101,12 @@
         RH.motion.play(el.firstChild, [{ transform: 'scale(.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], 280);
       }
       el.source = s;
-      el.className = 'mark' + (active.includes(s.id) ? ' on' : '') + (s.done ? ' done' : '');
+      const state = states.get(s.id) || '';
+      if (state === 'new' && !el.classList.contains('new')) RH.motion.play(el.firstChild, [{ transform: 'none' }, { transform: 'scale(1.35)' }, { transform: 'none' }], 900, { easing: 'ease-in-out' });
+      el.className = 'mark ' + state + (active.includes(s.id) ? ' on' : '') + (s.done ? ' done' : '');
       el.dataset.id = s.id;
       el.firstChild.textContent = s.done ? '\u2713' : s.n;
-      el.setAttribute('aria-label', 'Side chat ' + s.n + ', ' + (s.subject || 'Untitled') + ': ' + (s.question || 'Please explain this.') + (s.done ? ' (understood)' : ''));
+      el.setAttribute('aria-label', 'Side chat ' + s.n + ', ' + (s.subject || 'Untitled') + ': ' + (s.question || 'Please explain this.') + (s.done ? ' (understood)' : '') + ({ busy: ', answering', new: ', answer ready' }[state] || ''));
       return el;
     }
 
@@ -112,8 +126,36 @@
       RH.motion.play(tip, [{ opacity: 0 }, { opacity: 1 }], 160);
     }
 
+    // Outlines what goes along with the picked passages of this page. mode: see seed.js, null: nothing.
+    let mode = null;
+    let parts = [];
+    function outline(next) {
+      const was = !!mode;
+      mode = tray.length ? next : null;
+      if (mode) parts = page.regions(tray, mode);
+      frameUp(was);
+      if (!was && mode) RH.motion.play(frames, [{ opacity: 0 }, { opacity: 1 }], 200);
+    }
+    // One frame for each part, or one for all of a chat, cut off at the edges of the page's own view.
+    function frameUp(glide) {
+      if (!mode || !parts.length) return frames.replaceChildren();
+      const area = page.viewArea();
+      let rects = parts.map((p) => p.getBoundingClientRect()).filter((r) => r.width);
+      if (mode === 'chat' && rects.length) rects = [{ left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)), top: Math.min(...rects.map((r) => r.top)), bottom: Math.max(...rects.map((r) => r.bottom)) }];
+      rects = rects.map((r) => ({ left: Math.max(2, r.left - 8), right: Math.min(area.right - 2, r.right + 8), top: Math.max(area.top + 2, r.top - 6), bottom: Math.min(area.bottom - 2, r.bottom + 6) })).filter((r) => r.bottom > r.top);
+      while (frames.children.length < rects.length) frames.append(document.createElement('div'));
+      while (frames.children.length > rects.length) frames.lastChild.remove();
+      rects.forEach((r, i) => {
+        const el = frames.children[i];
+        const old = glide && el.style.width && el.getBoundingClientRect();
+        Object.assign(el.style, { transform: `translate(${r.left}px, ${r.top}px)`, width: r.right - r.left + 'px', height: r.bottom - r.top + 'px' });
+        if (old) RH.motion.play(el, [{ transform: `translate(${old.left}px, ${old.top}px)`, width: old.width + 'px', height: old.height + 'px' }, { transform: el.style.transform, width: el.style.width, height: el.style.height }], 300);
+      });
+    }
+
     // Puts each marker beside its passage. Cheap: runs on every scroll.
     function place() {
+      if (mode) frameUp();
       if (!spots.length) return;
       const area = page.viewArea();
       const list = spots.map((s) => ({ ...s, r: s.range.getBoundingClientRect(), m: s.msg.getBoundingClientRect() }));
@@ -173,6 +215,6 @@
       if (mine === turn) page.paint('rh-flash', []);
     }
 
-    return { set, refresh, lost, place, follow, rectOf, flash };
+    return { set, refresh, lost, outline, place, follow, rectOf, flash };
   };
 })();

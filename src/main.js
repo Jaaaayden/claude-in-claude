@@ -57,7 +57,9 @@
   const frames = new Map();
   let clock = 0;
   let blocked = false; // claude.ai refused to load in a frame here
-  const busy = new Map(); // id -> 'busy' while answering, 'new' for an answer not looked at yet
+  // id -> 'busy' while answering, 'new' for an answer not looked at yet. Only a loaded page can tell, so a
+  // side chat in a window of its own, or not loaded, has no state here.
+  const busy = new Map();
   const frameOf = (el) => [...frames.values()].find((f) => f.el === el);
 
   function hope() {
@@ -88,10 +90,11 @@
 
   const isUp = (id) => panes.includes(id);
 
-  // Keeps few frames alive besides those on show. One that is answering or holds unsent text goes last.
+  // Keeps few frames alive besides those on show. One that holds unsent text goes last, and one that is
+  // answering stays: nobody else could tell when it is done.
   function thin() {
-    const rest = [...frames.values()].filter((f) => !isUp(f.id)).sort((a, b) => a.used - b.used);
-    const free = (f) => busy.get(f.id) !== 'busy' && !(f.side && tree.nodes[f.id]?.url && f.side.page.unsent());
+    const rest = [...frames.values()].filter((f) => !isUp(f.id) && busy.get(f.id) !== 'busy').sort((a, b) => a.used - b.used);
+    const free = (f) => !(f.side && tree.nodes[f.id]?.url && f.side.page.unsent());
     const keep = Math.max(KEEP, panes.length + 1);
     while (frames.size > keep && rest.length) {
       const i = Math.max(0, rest.findIndex(free));
@@ -116,7 +119,7 @@
       }
       setTimeout(() => panel.dropFrame(f.el), 1000); // time for the page to store the empty box
     } else dropFrame(f);
-    busy.delete(f.id);
+    if (busy.get(f.id) === 'busy' || !node) busy.delete(f.id);
   }
   function dropFrame(f) {
     frames.delete(f.id);
@@ -165,7 +168,12 @@
       const f = frameOf(el);
       return !!f && press(name, f.id, repeat);
     },
-    openFrom: (id, from) => openChat(id, { from }),
+    openFrom: (id, from) => act.toggleChat(id, from),
+    // The pointer rests on a frame.
+    lookedAt(el) {
+      const f = frameOf(el);
+      if (f && isUp(f.id)) seenAnswer(f.id);
+    },
     keys: () => keys,
     // The person clicked or typed in a frame.
     focusIn(el) {
@@ -191,6 +199,7 @@
       const node = tree.nodes[f.id];
       drawMarks();
       const started = page.waitFor(() => f.side !== side || side.page.messageBox(), 12000).then(() => {
+        side.tidy();
         if (isUp(f.id)) showPlace(f.id, true);
         // A page that starts up takes the focus. Not while the person is busy elsewhere.
         if (isUp(f.id)) setTimeout(() => (f.el.inert = !isUp(f.id)), f.open ? 0 : 900);
@@ -202,8 +211,9 @@
         started.then(() => side.page.fill(f.seed, { once: true, stale: RH.strays(tree, f.id) })).then((how) => {
           if (f.side !== side) return;
           f.clean = side.page.sameText(side.page.unsent(), f.seed);
+          side.tidy(); // before the box is seen
           side.page.showSend();
-          filled(how, f.seed, node.subject);
+          filled(how, f.seed, node.subject, f.id);
           f.wait.done(side);
         }).catch(() => {});
       } else f.wait.done(side);
@@ -220,8 +230,12 @@
       const now = there.answering();
       const was = busy.get(f.id);
       if (now) busy.set(f.id, 'busy');
-      else if (was === 'busy') isUp(f.id) && panel.isOpen() && view === 'chat' ? busy.delete(f.id) : busy.set(f.id, 'new');
-      if (busy.get(f.id) !== was) draw();
+      else if (was === 'busy') inUse(f.id) ? busy.delete(f.id) : busy.set(f.id, 'new');
+      if (busy.get(f.id) !== was) {
+        draw();
+        if (busy.get(f.id) === 'new') panel.ring(f.id);
+        if (was === 'busy') thin();
+      }
       const model = there.modelName();
       if (model && model !== f.model) {
         f.model = model;
@@ -235,6 +249,14 @@
       }
     },
   };
+
+  // Is the person with this side chat now? Then its answer needs no bell.
+  const inUse = (id) => active === id && isUp(id) && panel.isOpen() && view === 'chat' && !document.hidden && document.activeElement === host;
+  function seenAnswer(id) {
+    if (busy.get(id) !== 'new') return;
+    busy.delete(id);
+    draw();
+  }
 
   // A side chat's page has an address: link it, or say that it is some other chat.
   async function arrived(f, node, url) {
@@ -273,6 +295,8 @@
       paths: new Map(self ? panes.map((id) => [id, RH.pathOf(tree, id).slice(RH.pathOf(tree, self).length - 1)]) : []),
     });
     cards.setCount(tray.length, keys.ask, panel.isOpen()); // the panel shows them itself
+    const ready = panel.isOpen() ? [] : openChats().filter((c) => busy.get(c.id) === 'new').map((c) => c.id);
+    cards.setReady(ready, ready.length ? nameOf(ready[0]) : '');
     drawMarks();
   }
 
@@ -280,7 +304,7 @@
   const homeOf = (p, node) => p.in || (node ? node.parent : self);
   function drawMarks() {
     const list = chats().flatMap((c) => c.passages.map((passage) => ({ id: c.id, n: c.n, subject: c.subject, question: c.question, done: c.understood, passage, home: homeOf(passage, c) })));
-    const give = (m, id) => m.set({ tray: tray.filter((p) => homeOf(p) === id), sources: list.filter((s) => s.home === id), active: panel.isOpen() && view === 'chat' ? panes : [] });
+    const give = (m, id) => m.set({ tray: tray.filter((p) => homeOf(p) === id), sources: list.filter((s) => s.home === id), active: panel.isOpen() && view === 'chat' ? panes : [], states: busy });
     give(marks, self);
     for (const f of frames.values()) {
       try {
@@ -309,6 +333,7 @@
   function take(v, coming) {
     ({ tree, self } = v);
     popped = new Set(v.popped);
+    for (const id of busy.keys()) if (!tree.nodes[id]) busy.delete(id);
     for (const f of [...frames.values()]) {
       if (!tree.nodes[f.id] || tree.nodes[f.id].understood || popped.has(f.id)) putAway(f);
     }
@@ -390,7 +415,7 @@
     const fromList = view === 'list';
     view = 'chat';
     used.set(id, ++clock);
-    if (busy.get(id) === 'new') busy.delete(id);
+    if (busy.get(id) === 'new' && !still) busy.delete(id);
     // After closing them all, a marker opens just its own.
     const next = wasOpen || still || isUp(id) ? withPane(id, way) : [id];
     active = id;
@@ -500,7 +525,8 @@
     area: () => panel.area(),
     about: () => panel.about(),
     moved: (ms) => marks.follow(ms),
-    keepWidth: (width) => chrome.storage.local.set({ width }),
+    keepWidth: (width) => chrome.storage.local.set({ boxWidth: width }),
+    keepSizes: (boxSizes) => chrome.storage.local.set({ boxSizes }),
     setStacked(on) {
       panel.setStacked(on);
       chrome.storage.local.set({ stacked: on });
@@ -508,6 +534,7 @@
     // This one is in use now: hotkeys and new context go to it.
     focusChat(id) {
       used.set(id, ++clock);
+      seenAnswer(id);
       if (active === id) return;
       active = id;
       draw();
@@ -521,15 +548,27 @@
       draw();
       remember();
     },
-    // Takes one off the screen. It stays in the row on top.
-    hide(id) {
+    // A marker or a name in the row: opens that side chat, or closes it when it is on show. From the row
+    // (chip) one that is on show but not in use is put in use first, as a taskbar does.
+    toggleChat(id, from, chip) {
+      const on = panel.isOpen() && view === 'chat' && isUp(id);
+      if (!on || (chip && id !== active)) return openChat(id, { from });
+      act.hide(id, !chip);
+    },
+    openReady(list) {
+      setPanes([...new Set([...panes, ...list])].slice(-RH.rowsIn(innerHeight)), { still: true });
+      openChat(list[0]);
+    },
+    // Takes one off the screen, into its marker or its name in the row, where it stays. quiet: the focus
+    // is somewhere else already.
+    hide(id, quiet) {
       const next = panes.filter((x) => x !== id);
       if (!next.length) return closePanel();
-      setPanes(next);
+      setPanes(next, { to: rectOf(id) || panel.chipRect(id) });
       thin();
       draw();
       remember();
-      frames.get(active)?.side?.focus();
+      if (!quiet) frames.get(active)?.side?.focus();
     },
     only(id) {
       active = id;
@@ -618,13 +657,39 @@
       if (!passages.length) return say('Select some text first, then press ' + (keys.ask || 'Ask'));
       const first = passages[0];
       const subject = first.path[first.path.length - 1] || first.text.replace(/[#>*`]/g, '').trim().split(/\s+/).slice(0, 5).join(' ');
-      const size = (mode) => RH.wordCount(RH.buildSeed({ subject, question: '', passages, mode, from: first.chat }));
-      asking = passages;
-      cards.showAsk({ spot, passages, subject, sizes: Object.fromEntries(RH.SEED_MODES.map((m) => [m, size(m)])) });
+      const homes = [...new Set(passages.map((p) => homeOf(p)))];
+      const there = homes.length === 1 && act.pageOf(homes[0] === self ? null : homes[0]);
+      const so = there && there.chatSoFar(); // the whole chat, when all of it is about one chat
+      const whole = so && act.cut(so, passages);
+      const size = (mode) => RH.wordCount(RH.buildSeed({ subject, question: '', passages, mode, from: first.chat, chat: whole }));
+      const sizes = Object.fromEntries(RH.SEED_MODES.filter((m) => m !== 'chat' || whole).map((m) => [m, size(m)]));
+      // Not all of a long chat is on the page: its size is a guess until it is read.
+      if (whole && !so.all) sizes.chat = Math.round((sizes.chat * Math.min(so.size, RH.SEED_MOST)) / whole.list.reduce((n, m) => n + m.text.length, 0));
+      const { modes, first: pick } = RH.choices(sizes);
+      const cut = !!whole && so.size > RH.SEED_MOST;
+      asking = { passages, there };
+      cards.showAsk({ spot, passages, subject, sizes, modes, first: pick, guess: !!so && !so.all, cut });
+    },
+    cut: (so, passages) => RH.cutChat(so, passages.map((p) => p.answer)),
+    // Outlines on the page what a choice of context takes along.
+    preview(mode) {
+      marks.outline(mode);
+      for (const f of frames.values()) {
+        try {
+          if (f.side) f.side.marks.outline(mode);
+        } catch {
+          // that page is unloading
+        }
+      }
     },
     async open({ question, subject, mode }) {
-      const passages = asking;
-      const seed = RH.buildSeed({ subject, question, passages, mode, from: passages[0].chat });
+      const { passages, there: source } = asking;
+      let chat = null;
+      if (mode === 'chat') {
+        act.preview(null); // it would run along while the chat is read
+        chat = act.cut(await source.readChat(), passages);
+      }
+      const seed = RH.buildSeed({ subject, question, passages, mode, from: passages[0].chat, chat });
       const parent = passages[passages.length - 1].in || null;
       const there = act.pageOf(parent && parent !== self ? parent : null);
       const card = cards.rect();
@@ -634,6 +699,7 @@
       setTray([]);
       await refresh();
       openChat(out.id, { from: rectOf(out.id) || card });
+      if (chat && !chat.all) partly = { id: out.id, n: chat.list.length };
     },
 
     // --- context for a side chat that is already there ---
@@ -762,7 +828,44 @@
       await ask('understood', { id });
       await refresh();
     },
-    remove: (id) => ask('remove', { id }),
+    // Gone from every list at once, with a way back.
+    async remove(id) {
+      const node = tree.nodes[id];
+      if (!node) return;
+      const under = [id, ...RH.sideChats(tree, id).map((c) => c.id)];
+      for (const x of under) if (frames.get(x)?.side && !tree.nodes[x].url) keepEdits(frames.get(x), true);
+      const was = { panes: [...panes], active, open: panel.isOpen(), view, self };
+      const gone = busy.get(id);
+      const out = await ask('remove', { id });
+      if (!out) return;
+      cards.hush(); // it may be about the one that is gone
+      await refresh();
+      panel.refocus();
+      const more = under.length - 1;
+      cards.undo('Removed \u201c' + (node.subject || 'Untitled') + '\u201d' + (more ? ' and ' + more + ' under it' : ''), async () => {
+        if (!(await ask('restore', { nodes: out.removed, self: was.self }))) return;
+        await refresh();
+        if (gone === 'new') busy.set(id, 'new');
+        if (self !== was.self) return draw();
+        const back = was.panes.filter((x) => tree.nodes[x] && !tree.nodes[x].understood);
+        if (was.open && back.length > panes.length) {
+          const now = view;
+          setPanes(back, { id });
+          active = back.includes(was.active) ? was.active : active;
+          panes.forEach(wake);
+          view = was.view === 'list' ? now : 'chat';
+          panel.open('still');
+        }
+        draw();
+        remember();
+      });
+    },
+    undo: () => cards.takeBack(),
+    // Over the list, or below the head of a box, where no message box is.
+    undoSpot() {
+      const r = panel.isOpen() ? panel.rect() : { left: innerWidth - 420, width: 420, top: 0, bottom: innerHeight };
+      return { left: r.left, width: r.width, top: panel.isOpen() ? 84 : 60, bottom: r.bottom - 60, low: panel.isOpen() && view === 'list' };
+    },
     async popOut(id) {
       const f = frames.get(id);
       if (f) putAway(f);
@@ -780,7 +883,8 @@
   };
   // The panel opens chats by id. The question card opens a new one.
   const panelAct = { ...act, open: openChat };
-  let asking = [];
+  let asking = { passages: [], there: null };
+  let partly = null; // { id, n }: a question that took only n messages of the chat along
 
   // What is stored of a passage: not its whole section and answer.
   const slim = ({ anchor, role, text, path, scroll, in: home }) => ({ anchor, role, text, path, scroll, in: home || null });
@@ -854,10 +958,14 @@
     else say('Message box not found, and copying needs a click', { ms: 0, bad: true, buttons: [again] });
     return false;
   }
-  const filled = (how, seed, subject) => tellFilled(how, seed, 'Question about ' + (subject || 'the passage') + ' added');
+  const filled = (how, seed, subject, id) => {
+    const part = partly && partly.id === id ? ' with ' + RH.many(partly.n, 'message') + ' of the chat, not all of it' : '';
+    if (part) partly = null;
+    return tellFilled(how, seed, 'Question about ' + (subject || 'the passage') + ' added' + part);
+  };
 
   // --- parts ------------------------------------------------------------------------------------
-  const marks = RH.makeMarks(shadow, (id, from) => openChat(id, { from }));
+  const marks = RH.makeMarks(shadow, (id, from) => act.toggleChat(id, from));
   const panel = RH.makePanel(shadow, panelAct);
   const cards = RH.makeCards(shadow, act);
   const pill = RH.makePill(shadow, () => chrome.runtime?.id && !cards.name() && { keys, more: openChats().length > 0 }, (what) => act[what](null));
@@ -995,20 +1103,24 @@
       if (panel.isOpen() && view === 'chat') panes.forEach((id) => showPlace(id));
       cards.place();
       meter.stir();
+      page.note();
     }, 250);
   }
   const watcher = new MutationObserver(changed);
 
   async function start() {
-    const got = await chrome.storage.local.get(['keys', 'width', 'stacked']);
+    const got = await chrome.storage.local.get(['keys', 'boxWidth', 'boxSizes', 'stacked']);
     keys = RH.mergeKeys(got.keys);
     document.documentElement.append(host);
     host.classList.toggle('dark', page.isDark());
-    if (got.width) panel.setColumn(got.width);
+    if (got.boxWidth) panel.setColumn(got.boxWidth);
+    if (got.boxSizes) panel.setSizes(got.boxSizes);
     if (got.stacked) panel.setStacked(true);
     watcher.observe(document.body, { subtree: true, childList: true, characterData: true });
     watcher.observe(document.documentElement, { attributes: true });
     if (globalThis.navigation) navigation.addEventListener('currententrychange', changed);
+    // Back in this tab: the answer in the side chat in use is looked at now.
+    document.addEventListener('visibilitychange', () => setTimeout(() => active && inUse(active) && seenAnswer(active), 2500));
     await arrive();
   }
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start, { once: true });

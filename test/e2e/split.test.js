@@ -50,7 +50,7 @@ test('a second one opens next to the first, and both stay usable', async () => {
   await settle();
   const [a, b] = await panes(main);
   assert.deepEqual(await names(), ['Algebra', 'Discriminant *']);
-  assert.ok(a.top === b.top && Math.abs(a.left + a.width - b.left) <= 1 && a.width >= 340, JSON.stringify([a, b]));
+  assert.ok(a.top === b.top && a.left + a.width < b.left && b.left - a.left - a.width < 12 && a.width >= 340, JSON.stringify([a, b]));
   const field = await rect(main.locator('fieldset'));
   assert.ok(field.right < a.left && field.right > a.left - 40, 'the main chat fills what is left: ' + JSON.stringify([field, a]));
   await seeMarks(main, ['1', '2']);
@@ -70,7 +70,7 @@ test('stacked on request, resized by the line between them, and side by side aga
   await ui(main, '[data-do=way]').click();
   await settle();
   let [a, b] = await panes(main);
-  assert.ok(a.left === b.left && Math.abs(a.top + a.height - b.top) <= 1, JSON.stringify([a, b]));
+  assert.ok(a.left === b.left && a.top + a.height < b.top && b.top - a.top - a.height < 12, JSON.stringify([a, b]));
   const line = await ui(main, '.divider.h').boundingBox();
   await main.mouse.move(line.x + 100, line.y + 5);
   await main.mouse.down();
@@ -82,6 +82,7 @@ test('stacked on request, resized by the line between them, and side by side aga
   await main.mouse.move(400, 300);
   await shot(main, '23-stacked');
   await ui(main, '.divider.h').dblclick();
+  await settle();
   [a, b] = await panes(main);
   assert.ok(Math.abs(a.height - b.height) <= 1);
   await ui(main, '[data-do=way]').click();
@@ -96,7 +97,7 @@ test('a nested one opens beside its parent; a fifth takes the place of the oldes
   await me.sends(nested);
   await settle();
   assert.equal((await names()).length, 3);
-  const order = await ui(main, '.pane.on').evaluateAll((els) => els.map((e) => [e.getBoundingClientRect().left, e.querySelector('.path b').textContent]).sort((p, q) => p[0] - q[0]).map((x) => x[1]));
+  const order = await ui(main, '.pane.on').evaluateAll((els) => els.map((e) => [e.getBoundingClientRect(), e.querySelector('.path b').textContent]).sort(([p], [q]) => p.left - q.left || p.top - q.top).map((x) => x[1]));
   assert.deepEqual(order, ['Algebra', 'Half', 'Discriminant'], 'next to the chat it came from');
   await main.waitForTimeout(6000);
   await shot(main, '24-three');
@@ -125,6 +126,7 @@ test('closing one gives its room to the others, a click in the row brings it bac
   await main.waitForTimeout(250);
   await shot(main, '26-menu');
   await main.keyboard.press('Escape');
+  await settle();
   assert.equal(await ui(main, '.menu').count(), 0);
   assert.equal(await ui(main, '.panel').isVisible(), true, 'Esc closed the menu only');
   await press(main, 'only', 'Form');

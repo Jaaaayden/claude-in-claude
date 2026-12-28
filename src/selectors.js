@@ -101,6 +101,23 @@
     keep: ['[contenteditable="true"]', '[data-testid="model-selector-dropdown"]', '[data-testid="assistant-message"]', 'main'],
   };
 
+  // What trim.js takes away inside our panel, where every line counts. Nothing here names a class of
+  // claude.ai: on a new chat it looks at what stands around the message box, and leaves alone whatever it
+  // does not recognise.
+  RH.TRIM = {
+    what: 'Top bar, greeting, recent artifacts and decoration, in our panel only',
+    verified: false,
+    seen: 'the three buttons live, 2026-12-27; the new-chat screen from a screenshot, 2026-12-28',
+    bar: ['[data-testid="chat-title-menu"]', '[data-testid="side-panel-toggle"]', '[data-testid="sidebar-compact-trigger"]'],
+    // Never hidden, nor anything that holds one of these.
+    keep: [
+      '[contenteditable="true"]', 'textarea', '[data-testid="model-selector-dropdown"]', '[data-testid^="chat-input"]', '[data-testid="assistant-message"]',
+      '[data-testid="user-message"]', '[role="alert"]', '[role="alertdialog"]', '[role="dialog"]', '[role="menu"]', '[role="listbox"]', '[role="status"]:not(:empty)', '[aria-live]:not(:empty)',
+    ],
+    // A short text with one of these words may be a notice, e.g. "Limit reached, resets at 3 pm".
+    notice: /limit|upgrade|reset|error|wrong|fail|unavailable|unable|couldn|can['\u2019]?t|cannot|try again|offline|warning|expired|sign in|log in|\busage\b/i,
+  };
+
   // The first line of every answer, for screen readers only: "Claude responded: ..." (live, 2026-12-27).
   RH.HIDDEN_LEAD = /^\s*(?:Claude responded|You said)\b/i;
 

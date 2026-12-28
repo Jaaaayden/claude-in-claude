@@ -25,8 +25,10 @@
     const cardSlot = h('div', { class: 'card', hidden: true });
     const toastSlot = h('div', { class: 'toast', role: 'status', hidden: true });
     const chip = h('button', { class: 'chip', hidden: true, onclick: () => act.showTray() });
-    dock.append(cardSlot, chip, toastSlot);
-    shadow.append(dock);
+    const ready = h('button', { class: 'ready', hidden: true }); // answers that came in while the panel is closed
+    dock.append(cardSlot, chip, ready, toastSlot);
+    const undoSlot = h('div', { class: 'undo', role: 'status', hidden: true });
+    shadow.append(dock, undoSlot);
 
     let card = null; // { name, key(e) }
     let before = null; // gives the focus back to what had it before the card opened
@@ -36,7 +38,7 @@
     // open, else clear of the page's message box.
     let spot = null;
     function place() {
-      if (spot && card && card.name === 'ask') {
+      if (spot && (card ? card.name === 'ask' : !cardSlot.hidden)) {
         const width = Math.min(360, innerWidth - 24);
         const height = cardSlot.offsetHeight;
         const left = Math.max(12, Math.min(innerWidth - width - 12, spot.left));
@@ -57,6 +59,8 @@
         before = act.focusNow();
         hush(); // small windows have no room for both
       }
+      if (card && card.gone) card.gone();
+      if (name !== 'ask') spot = null;
       card = { name, key };
       cardSlot.replaceChildren(
         h('div', { class: 'head' }, h('h2', {}, title), h('button', { class: 'icon', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => close() }, '\u00d7')),
@@ -65,17 +69,25 @@
       );
       cardSlot.setAttribute('role', 'dialog');
       cardSlot.setAttribute('aria-label', title);
-      if (cardSlot.hidden) RH.motion.play(cardSlot, [{ transform: 'translateY(-8px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240);
-      cardSlot.hidden = false;
+      const fresh = cardSlot.hidden || cardSlot.inert;
+      cardSlot.hidden = cardSlot.inert = false;
+      if (fresh) RH.motion.enter(cardSlot, 'translateY(-8px) scale(.97)', 280);
       showChip();
       place();
     }
     // keep: leave the focus alone, because something else takes it next.
     function close(keep) {
       if (!card) return;
-      card = spot = null;
-      cardSlot.hidden = true;
-      cardSlot.replaceChildren();
+      if (card.gone) card.gone();
+      card = null;
+      cardSlot.inert = true;
+      RH.motion.leave(cardSlot, 'translateY(-6px) scale(.98)', 150, () => {
+        if (card) return;
+        spot = null;
+        cardSlot.hidden = true;
+        cardSlot.replaceChildren();
+        place();
+      });
       showChip();
       if (before && !keep) before();
       before = null;
@@ -90,12 +102,70 @@
         ...(ms ? [] : [h('button', { class: 'icon', 'aria-label': 'Dismiss', onclick: hush }, '\u00d7')]),
         buttons.length ? h('div', { class: 'more' }, buttons.map(([label, run]) => h('button', { onclick: run }, label))) : ''
       );
-      if (toastSlot.hidden) RH.motion.play(toastSlot, [{ transform: 'translateY(-6px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
-      toastSlot.hidden = false;
+      const fresh = toastSlot.hidden || toastSlot.inert;
+      toastSlot.hidden = toastSlot.inert = false;
+      if (fresh) RH.motion.enter(toastSlot, 'translateY(-6px)', 260);
       place();
+      placeUndo();
       if (ms) timer = setTimeout(hush, ms);
     }
-    const hush = () => (toastSlot.hidden = true);
+    function hush() {
+      if (toastSlot.hidden || toastSlot.inert) return;
+      toastSlot.inert = true;
+      RH.motion.leave(toastSlot, 'translateY(-6px)', 160, () => (toastSlot.hidden = true));
+    }
+
+    // Something is gone, and can come back: a pill with Undo, for a few seconds.
+    let undoing = null; // { run, timer }
+    function undo(text, run) {
+      if (undoing) clearTimeout(undoing.timer);
+      undoing = { run, timer: setTimeout(endUndo, 6500) };
+      undoSlot.replaceChildren(h('span', {}, text), h('button', { onclick: () => takeBack(), title: 'Ctrl+Z' }, 'Undo'));
+      const fresh = undoSlot.hidden || undoSlot.inert;
+      undoSlot.hidden = undoSlot.inert = false;
+      placeUndo();
+      if (fresh) RH.motion.enter(undoSlot, 'translateY(10px) scale(.94)', 320);
+      undoSlot.onpointerenter = () => clearTimeout(undoing?.timer);
+      undoSlot.onpointerleave = () => undoing && (undoing.timer = setTimeout(endUndo, 3000));
+    }
+    // `left` and `top`, since its transform is what moves.
+    function placeUndo() {
+      if (undoSlot.hidden) return;
+      const at = act.undoSpot();
+      undoSlot.style.maxWidth = Math.min(340, at.width - 24) + 'px';
+      undoSlot.style.left = at.left + at.width / 2 - undoSlot.offsetWidth / 2 + 'px';
+      const under = toastSlot.hidden || toastSlot.inert ? 0 : dock.offsetTop + toastSlot.offsetTop + toastSlot.offsetHeight + 8;
+      undoSlot.style.top = (at.low ? at.bottom - undoSlot.offsetHeight : Math.max(at.top, under)) + 'px';
+    }
+    function endUndo() {
+      if (!undoing) return;
+      clearTimeout(undoing.timer);
+      undoing = null;
+      undoSlot.inert = true;
+      RH.motion.leave(undoSlot, 'translateY(6px) scale(.96)', 180, () => (undoSlot.hidden = true));
+    }
+    // Returns true if there was something to take back.
+    function takeBack() {
+      if (!undoing) return false;
+      const { run } = undoing;
+      endUndo();
+      run();
+      return true;
+    }
+
+    // list: ids of side chats with an answer nobody has looked at, while the panel is closed.
+    function setReady(list, name) {
+      placeUndo(); // the panel may have opened or closed
+      const was = ready.hidden;
+      ready.hidden = !list.length;
+      if (!list.length) return;
+      ready.replaceChildren(h('span', { class: 'bell' }, RH.icon('bell')), list.length === 1 ? 'Answer ready: ' + name : list.length + ' answers ready');
+      ready.onclick = () => act.openReady(list);
+      if (was) {
+        place();
+        RH.motion.enter(ready, 'translateY(-6px)', 280);
+      }
+    }
 
     let count = 0;
     let quiet = false; // the panel shows the picked passages itself
@@ -130,33 +200,41 @@
     }
 
     // --- the question ---
-    function showAsk({ spot: at, passages, subject, sizes }) {
-      const question = h('textarea', { id: 'q', rows: 2, placeholder: 'e.g. Why does this step work?', ariaLabel: 'Question' });
-      const name = h('input', { id: 's', type: 'text', value: subject, placeholder: 'e.g. Algebra' });
+    // modes: which amounts of context to offer, first: the one that is picked, sizes: { mode: words },
+    // guess: the size of the whole chat is one, cut: only its newest part goes along.
+    function showAsk({ spot: at, passages, subject, sizes, modes: offer, first, guess, cut }) {
+      const question = h('textarea', { id: 'q', rows: 2, placeholder: 'e.g. Why does this step work?' });
+      const name = h('input', { id: 's', type: 'text', value: subject, placeholder: 'e.g. Algebra', onfocus: () => name.select() });
+      const one = passages.length === 1;
       const labels = {
-        passages: passages.length === 1 ? 'The passage only' : 'The passages only',
-        sections: passages.length === 1 ? 'With its section' : 'With their sections',
-        answer: 'With the whole answer',
+        passages: 'Just what I selected',
+        sections: one ? 'The part it\u2019s in' : 'The parts they\u2019re in',
+        answer: new Set(passages.map((p) => p.answer)).size === 1 ? 'This whole reply' : 'These whole replies',
+        chat: cut ? 'The chat so far, newest part' : 'The whole chat so far',
       };
-      const modes = RH.SEED_MODES.map((m) =>
-        h('label', {}, h('input', { type: 'radio', name: 'mode', value: m, checked: m === 'sections' }), labels[m],
-          h('span', { class: 'n' }, many(sizes[m], 'word')))
+      const count = (m) => (m === 'chat' && guess ? 'about ' + (+sizes[m].toPrecision(1)).toLocaleString('en') : sizes[m].toLocaleString('en')) + ' words';
+      const modes = offer.map((m) =>
+        h('label', { onpointerenter: () => act.preview(m), onpointerleave: () => act.preview(chosen()) },
+          h('input', { type: 'radio', name: 'mode', value: m, checked: m === first, onchange: () => act.preview(m), onfocus: () => act.preview(m) }), labels[m],
+          h('span', { class: 'n' }, count(m)))
       );
+      const chosen = () => cardSlot.querySelector('[name=mode]:checked')?.value;
       const go = h('button', { class: 'go', onclick: submit }, 'Open side chat');
       let busy = false;
       async function submit() {
         if (busy) return;
         busy = go.disabled = true;
-        const mode = cardSlot.querySelector('[name=mode]:checked').value;
+        const mode = chosen();
+        if (mode === 'chat' && guess) go.textContent = 'Reading the chat\u2026';
         await act.open({ question: question.value, subject: name.value.trim(), mode });
         busy = go.disabled = false;
+        go.textContent = 'Open side chat';
       }
       open('ask', 'Ask about ' + many(passages.length, 'passage'),
         h('div', { class: 'body' },
-          question,
-          h('details', { class: 'fold', ontoggle: place }, h('summary', {}, 'Name and context'),
-            h('label', { htmlFor: 's' }, 'Name'), name,
-            h('fieldset', { class: 'modes' }, h('legend', {}, 'What goes along'), modes))),
+          h('label', { htmlFor: 'q' }, 'Your question'), question,
+          h('label', { htmlFor: 's', class: 'named' }, 'Name of the side chat', h('i', {}, 'from your selection, optional')), name,
+          h('fieldset', { class: 'modes' }, h('legend', {}, 'What Claude gets to read'), modes)),
         [go, h('span', { class: 'hint' }, 'Then press Send there')],
         (e, at) => {
           if (e.key !== 'Enter' || e.isComposing || e.shiftKey || at.localName === 'button') return false;
@@ -165,6 +243,8 @@
         });
       spot = at;
       place();
+      card.gone = () => act.preview(null);
+      act.preview(first);
       question.focus();
     }
 
@@ -269,8 +349,8 @@
       return false;
     }
 
-    addEventListener('resize', place);
+    addEventListener('resize', () => (place(), placeUndo()));
 
-    return { dock, place, close, toast, hush, setCount, showTray, showAsk, showPicker, showKeys, showCheck, key, name: () => card && card.name, rect: () => cardSlot.getBoundingClientRect() };
+    return { dock, undoSlot, place, close, toast, hush, undo, takeBack, setReady, setCount, showTray, showAsk, showPicker, showKeys, showCheck, key, name: () => card && card.name, rect: () => cardSlot.getBoundingClientRect() };
   };
 })();

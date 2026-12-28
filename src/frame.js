@@ -14,8 +14,12 @@
   };
 
   const keep = RH.HIDE_IN_PANEL.keep.join(', ');
-  const tidy = () =>
-    page.style(RH.HIDE_IN_PANEL.css.map((css) => `:is(${css}):not(:has(${keep}), ${keep}) { display: none !important; }`).join('\n'));
+  // In a low box a long question scrolls inside the message box, so that Send stays in sight.
+  const low = `@media (max-height: 560px) { ${RH.SELECTORS.messageBox.css[0]} { max-height: max(64px, calc(100vh - 150px)) !important; overflow-y: auto !important; } }`;
+  function tidy() {
+    page.style(RH.HIDE_IN_PANEL.css.map((css) => `:is(${css}):not(:has(${keep}), ${keep}) { display: none !important; }`).join('\n') + low);
+    RH.trim();
+  }
 
   const host = document.createElement(RH.HOST);
   const shadow = host.attachShadow({ mode: 'open' });
@@ -35,6 +39,7 @@
     page,
     marks,
     meter,
+    tidy,
     url: () => location.href,
     // Ready to type, or to scroll if there is no message box yet.
     focus() {
@@ -73,6 +78,15 @@
     const h = hub();
     if (h && !el.inert) h.focusIn(el);
   }, true);
+  // The pointer rests here for a while: the person is looking at it.
+  let came = 0;
+  document.addEventListener('pointerenter', () => (came = Date.now()));
+  addEventListener('pointermove', () => {
+    if (!came || Date.now() - came < 700) return;
+    came = 0;
+    const h = hub();
+    if (h) h.lookedAt(el);
+  }, { capture: true, passive: true });
 
   let due = 0;
   function changed() {
@@ -85,6 +99,7 @@
       h.stir(el);
       meter.stir();
       marks.refresh();
+      page.note();
     }, 250);
   }
   const watcher = new MutationObserver(changed);

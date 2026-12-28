@@ -95,8 +95,9 @@ async function pane(page, name) {
 // Presses a button of that pane, in its menu if it is not on the line itself.
 async function press(page, what, name) {
   const at = await pane(page, name);
-  if (!['source', 'hide'].includes(what)) await at.locator('[data-do=more]').click();
-  await at.locator(`[data-do=${what}]`).click();
+  if (['source', 'hide'].includes(what)) return at.locator(`[data-do=${what}]`).click();
+  await at.locator('[data-do=more]').click();
+  await ui(page, `.menu:last-child [data-do=${what}]`).click();
 }
 // The side chats on show, in order.
 const panes = (page) => ui(page, '.pane.on').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { name: e.querySelector('.path b').textContent, left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), at: e.classList.contains('at') }; }));
@@ -113,7 +114,6 @@ async function side(page, has) {
 async function asks(page, where, question, { subject, mode } = {}) {
   await where.locator('body').press('Alt+q');
   await ui(page, 'textarea').waitFor();
-  if (mode || subject) await ui(page, '.fold summary').click();
   if (mode) await ui(page, `input[value=${mode}]`).check();
   await ui(page, 'textarea').fill(question);
   if (subject) await ui(page, 'input#s').fill(subject);

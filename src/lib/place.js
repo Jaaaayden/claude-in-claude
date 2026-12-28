@@ -36,10 +36,12 @@
     return tall(above) >= 260 || tall(above) >= tall(below) ? above : below;
   }
 
-  // The section of the window that holds the side chats. min, best: width of a single one. side: least
-  // width when they stand side by side. chat: what the main chat keeps. tight: a message box narrower
-  // than this is too cramped to type in. pane: least height of one. bar: the row of tabs on top.
-  const PANEL = { min: 340, best: 460, side: 360, chat: 560, tight: 380, pane: 250, bar: 44, most: 4 };
+  // The section of the window that holds the side chats. min, best, wide: width of a single one. side:
+  // least width when they stand side by side. chat: what the main chat keeps. tight: a message box
+  // narrower than this is too cramped to type in, and `read` is what it keeps beside two columns. pane:
+  // least height of one. bar: the row of tabs on top. gutter: left and right of the main text, for our
+  // markers.
+  const PANEL = { min: 340, best: 460, wide: 680, side: 360, chat: 560, tight: 380, read: 460, pane: 300, bar: 40, gutter: 30, most: 4 };
 
   // How many can be stacked in a window this high.
   const rowsIn = (viewHeight) => clamp(Math.floor((viewHeight - PANEL.bar) / PANEL.pane), 1, 3);
@@ -48,23 +50,40 @@
   // they are stacked. claude.ai opens a panel of its own on the right, e.g. for an artifact: then ours
   // gets narrower, and if the chat is still cramped, ours covers that panel instead. It also covers when
   // the page does not move aside.
-  // column: the width wanted for one. rows: the most that can be stacked. stacked: never side by side.
+  // The main text goes to the left: claude.ai centres it, so the space it leaves on both sides is given
+  // to the side chats, and what they do not want stays free next to them.
+  // column: the width the person chose for one, or null. rows: the most that can be stacked. stacked:
+  // never side by side.
   // measure(width): makes room for that width (0: none) and returns the message box, or null.
   // Returns { side: 'beside' | 'over', width, cols, dim }. dim: the chat itself is covered, so it needs a
   // way back. The page is left as the result needs it.
-  function sharePanel(viewWidth, column, measure, { n = 1, rows = 3, stacked = false } = {}) {
+  function sharePanel(viewWidth, chosen, measure, { n = 1, rows = 3, stacked = false } = {}) {
+    const column = chosen || PANEL.best;
     const spare = viewWidth - PANEL.chat;
     const least = Math.ceil(n / rows);
     const least1 = (cols) => cols * (cols > 1 ? PANEL.side : PANEL.min);
     const free = (width) => viewWidth - width + 4;
     if (spare >= PANEL.min) {
-      for (let cols = stacked ? least : Math.min(n, 3); cols >= 1; cols--) {
+      for (let cols = stacked ? least : Math.min(n, rows > 1 ? 2 : 3); cols >= 1; cols--) {
         if (least1(cols) > spare) continue;
         for (const width of new Set([Math.round(clamp(cols * column, least1(cols), spare)), least1(cols)])) {
           const box = measure(width);
-          if (!box || (box.right <= free(width) && box.right - box.left >= PANEL.tight)) return { side: 'beside', width, cols, dim: false };
+          if (!box) return { side: 'beside', width, cols, dim: false };
+          if (box.right > free(width) || box.right - box.left < (cols > 1 ? PANEL.read : PANEL.tight)) continue;
+          return { side: 'beside', width: toLeft(width, cols * (chosen || PANEL.wide), box), cols, dim: false };
         }
       }
+    }
+    // `box` stands in the middle of its part of the page. Takes the space beside it, if the box really
+    // moves over without getting narrower. most: how wide the side chats may get.
+    function toLeft(width, most, box) {
+      const start = box.left + box.right - (viewWidth - width); // where that part begins
+      const extra = Math.floor(2 * (box.left - start - PANEL.gutter));
+      if (start < -4 || extra < 16) return width;
+      const now = measure(width + extra);
+      if (now && Math.abs(now.right - now.left - (box.right - box.left)) < 3 && now.right <= free(width + extra)) return Math.round(Math.max(width, Math.min(width + extra, most)));
+      measure(width);
+      return width;
     }
     const box = measure(0);
     const width = Math.round(clamp(column, Math.min(PANEL.min, viewWidth - 56), viewWidth - 56));
