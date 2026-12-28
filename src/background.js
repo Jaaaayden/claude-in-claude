@@ -13,7 +13,7 @@ async function load() {
     chrome.storage.local.get('tree'),
     chrome.storage.session.get(['tabs', 'todo', 'panels']),
   ]);
-  return { tree: RH.migrateTree(tree), tabs: tabs || {}, todo: todo || {}, panels: panels || {} };
+  return { tree: RH.mergeTwins(RH.migrateTree(tree), RH.CHAT_PATH), tabs: tabs || {}, todo: todo || {}, panels: panels || {} };
 }
 
 // `rev` changes on every save, so content scripts hear about changes to open windows too.
@@ -252,9 +252,21 @@ const ops = {
     if (top) await bringForward(top).catch(() => {});
   },
 
+  // Gone from every list and every tab at once. Returns what was taken away, for Undo.
   async remove(s, m) {
+    const before = s.tree.nodes;
     s.tree = RH.removeNode(s.tree, m.id);
-    for (const id in s.tabs) if (!s.tree.nodes[id]) delete s.tabs[id];
+    for (const id in s.tabs) {
+      if (s.tree.nodes[id]) continue;
+      if (s.tabs[id].popped) chrome.tabs.remove(s.tabs[id].tab).catch(() => {});
+      delete s.tabs[id];
+    }
+    return { removed: Object.values(before).filter((n) => !s.tree.nodes[n.id]) };
+  },
+  async restore(s, m, sender) {
+    s.tree = RH.restoreNodes(s.tree, m.nodes);
+    const own = m.self && s.tree.nodes[m.self];
+    if (own && !own.url) bind(s, m.self, sender.tab); // only its tab tells which chat it is
   },
 };
 

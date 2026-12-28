@@ -105,3 +105,39 @@ test('a chat is known by its address, whatever follows it', () => {
   assert.equal(T.nodeByKey(t, key('https://claude.ai/chat/aaaa1111-22?q'), PATH).id, ids.Guide);
   assert.equal(T.nodeByKey(t, null, PATH), null);
 });
+
+test('what was removed comes back as it was: numbers, children, conversation', () => {
+  let { tree, ids } = sample();
+  tree = T.editNode(tree, ids.Square, { seed: 'never sent' });
+  const before = tree;
+  for (const name of ['Algebra', 'Geometry', 'Square']) {
+    const cut = T.removeNode(before, ids[name]);
+    const gone = Object.values(before.nodes).filter((n) => !cut.nodes[n.id]);
+    const back = T.restoreNodes(cut, gone);
+    assert.deepEqual(back.nodes, before.nodes, name);
+    assert.deepEqual(T.sideChats(back, ids.Guide).map((c) => [c.id, c.n]), T.sideChats(before, ids.Guide).map((c) => [c.id, c.n]));
+    assert.ok(!(back.old || []).length);
+  }
+});
+
+test('a conversation that is on the map twice becomes one', () => {
+  let tree = T.emptyTree();
+  const url = 'https://claude.ai/chat/aaaa1111-guide';
+  let a; let b; let x;
+  ({ tree, id: a } = T.addNode(tree, { subject: 'Guide', url }));
+  ({ tree, id: b } = T.addNode(tree, { subject: 'Guide', url: url + '?artifact=1' }));
+  ({ tree, id: x } = T.addNode(tree, { subject: 'X', parent: b, passages: [{ text: 't', in: b }] }));
+  const one = T.mergeTwins(tree, PATH);
+  assert.deepEqual(Object.keys(one.nodes), [a, x]);
+  assert.deepEqual([one.nodes[x].parent, one.nodes[x].passages[0].in], [a, a]);
+  assert.equal(T.mergeTwins(one, PATH), one);
+});
+
+test('side chats keep their numbers past the ninth: storage hands them back sorted by text', () => {
+  let tree = T.emptyTree();
+  let top;
+  ({ tree, id: top } = T.addNode(tree, { subject: 'Main' }));
+  for (let i = 1; i <= 12; i++) ({ tree } = T.addNode(tree, { subject: 'S' + i, parent: top }));
+  const stored = { ...tree, nodes: Object.fromEntries(Object.entries(tree.nodes).sort(([a], [b]) => (a < b ? -1 : 1))) };
+  assert.deepEqual(T.sideChats(stored, top).map((c) => c.n + ' ' + c.subject), Array.from({ length: 12 }, (_, i) => `${i + 1} S${i + 1}`));
+});

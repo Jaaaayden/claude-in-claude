@@ -38,7 +38,9 @@
     return { ...tree, nodes: { ...tree.nodes, [id]: { ...tree.nodes[id], ...fields } } };
   }
 
-  const childrenOf = (tree, id) => Object.values(tree.nodes).filter((n) => n.parent === id);
+  // Oldest first. Storage sorts by text, which puts n10 before n2.
+  const inOrder = (nodes) => Object.values(nodes).sort((a, b) => a.id.slice(1) - b.id.slice(1));
+  const childrenOf = (tree, id) => inOrder(tree.nodes).filter((n) => n.parent === id);
 
   // Also drops an ordinary chat that has no side chats left.
   function removeNode(tree, id) {
@@ -51,6 +53,33 @@
     if (nodes[top] && !Object.values(nodes).some((n) => n.parent === top)) delete nodes[top];
     const gone = Object.values(tree.nodes).filter((n) => !nodes[n.id] && !n.url && n.seed).map((n) => n.seed);
     return { ...tree, nodes, ...(gone.length ? { old: [...(tree.old || []), ...gone].slice(-20) } : {}) };
+  }
+
+  // Puts removed nodes back as they were.
+  function restoreNodes(tree, list) {
+    const nodes = { ...Object.fromEntries(list.map((n) => [n.id, n])), ...tree.nodes };
+    const back = new Set(list.map((n) => n.seed));
+    return { ...tree, nodes, ...(tree.old ? { old: tree.old.filter((s) => !back.has(s)) } : {}) };
+  }
+
+  // One conversation must be on the map once: the side chats of a second entry move to the first.
+  function mergeTwins(tree, pattern) {
+    const first = new Map();
+    const into = {};
+    for (const n of inOrder(tree.nodes)) {
+      const key = !n.parent && n.url && chatKey(n.url, pattern);
+      if (!key) continue;
+      if (first.has(key)) into[n.id] = first.get(key);
+      else first.set(key, n.id);
+    }
+    if (!Object.keys(into).length) return tree;
+    const nodes = {};
+    for (const n of inOrder(tree.nodes)) {
+      if (into[n.id]) continue;
+      const passages = (n.passages || []).map((p) => (into[p.in] ? { ...p, in: into[p.in] } : p));
+      nodes[n.id] = into[n.parent] ? { ...n, parent: into[n.parent], passages } : passages.some((p, i) => p !== n.passages[i]) ? { ...n, passages } : n;
+    }
+    return { ...tree, nodes };
   }
 
   // Every text of ours that may sit unsent in a new chat's box, except the one of side chat `id`.
@@ -95,7 +124,7 @@
   function groupsOf(tree, words = '') {
     const want = words.toLowerCase().split(/\s+/).filter(Boolean);
     const holds = (text) => want.every((w) => text.toLowerCase().includes(w));
-    return Object.values(tree.nodes)
+    return inOrder(tree.nodes)
       .filter((n) => !n.parent || !tree.nodes[n.parent])
       .map((chat) => {
         const all = sideChats(tree, chat.id);
@@ -119,5 +148,5 @@
   const nodeByKey = (tree, key, pattern) =>
     (key && Object.values(tree.nodes).find((n) => n.url && chatKey(n.url, pattern) === key)) || null;
 
-  return { emptyTree, migrateTree, addNode, editNode, removeNode, strays, childrenOf, pathOf, rootOf, isUnder, numberOf, sideChats, groupsOf, chatKey, nodeByKey };
+  return { emptyTree, migrateTree, addNode, editNode, removeNode, restoreNodes, mergeTwins, strays, childrenOf, pathOf, rootOf, isUnder, numberOf, sideChats, groupsOf, chatKey, nodeByKey };
 });
