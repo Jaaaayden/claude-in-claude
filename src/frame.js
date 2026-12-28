@@ -20,7 +20,7 @@
   const host = document.createElement(RH.HOST);
   const shadow = host.attachShadow({ mode: 'open' });
   const css = new CSSStyleSheet();
-  css.replaceSync(':host { all: initial; }' + RH.MARKS_STYLE);
+  css.replaceSync(':host { all: initial; }' + RH.MARKS_STYLE + RH.PILL_STYLE);
   shadow.adoptedStyleSheets = [css];
   const marks = RH.makeMarks(shadow, (id, r) => {
     const at = el.getBoundingClientRect();
@@ -28,6 +28,7 @@
     if (h) h.openFrom(id, { left: at.left + r.left, top: at.top + r.top, width: r.width, height: r.height });
   });
 
+  RH.makePill(shadow, () => hub() && { keys: hub().keys(), more: hub().more() }, (what) => hub() && hub().pill(el, what));
   const meter = RH.makeMeter(async (m) => hub() && hub().measure(m));
 
   RH.side = {
@@ -67,7 +68,11 @@
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
-  addEventListener('pointerdown', () => (warm = true), true);
+  addEventListener('pointerdown', () => {
+    warm = true;
+    const h = hub();
+    if (h && !el.inert) h.focusIn(el);
+  }, true);
 
   let due = 0;
   function changed() {

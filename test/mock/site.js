@@ -42,19 +42,20 @@ header { height:48px; display:flex; align-items:center; justify-content:space-be
 .tools button { font:12px system-ui; background:none; border:0; color:inherit; opacity:.6 }
 table { border-collapse:collapse } td,th { border:1px solid var(--line); padding:4px 12px }
 pre { background:var(--side); padding:12px; border-radius:8px; font-size:13px; overflow:auto }
-#hello { font-size:28px; text-align:center; margin:22vh 0 20px }
+#hello { font-size:28px; text-align:center; margin:22vh 0 20px } .empty main { overflow-y:auto } .empty main > * { flex-shrink:0 }
 fieldset { border:1px solid var(--line); background:var(--field); border-radius:16px; width:calc(100% - 32px); max-width:720px; margin:0 auto 16px; padding:12px; min-width:0 }
 .ProseMirror { outline:none; min-height:44px; max-height:260px; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere } .ProseMirror p { margin:0; min-height:1.6em }
 #tools { display:flex; justify-content:flex-end; align-items:center; gap:8px; min-height:34px }
 #send { border:0; border-radius:8px; background:#c6613f; color:#fff; width:34px; height:34px; font-size:18px }
 #reply { position:fixed; font:13px system-ui; background:var(--ink); color:var(--bg); border:0; border-radius:8px; padding:6px 12px }
-</style></head><body class="empty">
+${flags.fixed ? 'body { display:block } #app { position:fixed; inset:0; width:100vw; display:flex } #app > main { flex:1 }' : ''}
+</style></head><body class="empty">${flags.fixed ? '<div id="app">' : ''}
 <aside><nav aria-label="Sidebar"><b>Claude (mock)</b><a href="/new">New chat</a><a href="/chat/aaaa1111-study-guide">Math study guide</a><a href="/chat/cccc3333-trip-plan">Trip plan</a></nav></aside>
 <main><header><button id="opener" data-testid="sidebar-compact-trigger" aria-label="Open sidebar">&#9776;</button><span id="title"></span><button data-testid="side-panel-toggle" id="pane">Panel</button></header>
 <div id="hello" hidden>How can I help you today?</div>
 <div id="list"><div id="rows"></div></div>
 ${flags.noBox ? '' : '<fieldset><div id="box"></div><div id="tools"><button id="model" data-testid="model-selector-dropdown" aria-haspopup="menu"></button><button id="send" hidden data-testid="chat-input-send" aria-label="Send message">&#8593;</button></div></fieldset><div id="menu" role="menu" hidden></div>'}
-<button id="reply" hidden>Reply</button></main><section id="artifact" hidden>An artifact opens here, in claude.ai's own panel.</section>
+<button id="reply" hidden>Reply</button></main><section id="artifact" hidden>An artifact opens here, in claude.ai's own panel.</section>${flags.fixed ? '</div>' : ''}
 <script type="module" src="/mock/page.js"></script></body></html>`;
 
 function makeSite() {

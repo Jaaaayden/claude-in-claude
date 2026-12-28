@@ -7,7 +7,7 @@ const RH = globalThis.RH;
 // so tab numbers from an earlier run can never be mistaken for current ones.
 //   tabs:   { nodeId: { tab, window, popped } }   popped: we opened it as a window of its own
 //   todo:   { tabId: { id, then, i } }            what to do once that tab has loaded: open or jump
-//   panels: { tabId: { self, id, open } }         the panel, so that a reload brings it back
+//   panels: { tabId: { self, id, open, panes } }  the panel, so that a reload brings it back
 async function load() {
   const [{ tree }, { tabs, todo, panels }] = await Promise.all([
     chrome.storage.local.get('tree'),
@@ -237,7 +237,7 @@ const ops = {
   },
 
   async panel(s, m, sender) {
-    s.panels[sender.tab.id] = { self: m.self, id: m.id, open: m.open };
+    s.panels[sender.tab.id] = { self: m.self, id: m.id, open: m.open, panes: m.panes };
   },
 
   async understood(s, m) {

@@ -32,8 +32,19 @@
     let before = null; // gives the focus back to what had it before the card opened
     let timer = 0;
 
-    // Over the top of the panel when it is open, else clear of the page's message box.
+    // The question card stands by the text it is about. The rest goes over the top of the panel when it is
+    // open, else clear of the page's message box.
+    let spot = null;
     function place() {
+      if (spot && card && card.name === 'ask') {
+        const width = Math.min(360, innerWidth - 24);
+        const height = cardSlot.offsetHeight;
+        const left = Math.max(12, Math.min(innerWidth - width - 12, spot.left));
+        const below = spot.bottom + 10;
+        const top = below + height < innerHeight - 12 ? below : spot.top - 10 - height > 12 ? spot.top - 10 - height : Math.max(12, innerHeight - height - 12);
+        Object.assign(dock.style, { top: top + 'px', right: innerWidth - left - width + 'px', width: width + 'px', maxHeight: innerHeight - top - 12 + 'px' });
+        return;
+      }
       const area = act.area() || { right: 12, width: 340, ...RH.freeArea({ width: innerWidth, height: innerHeight }, RH.page.boxArea(), 340) };
       dock.style.top = area.top + 'px';
       dock.style.right = area.right + 'px';
@@ -62,7 +73,7 @@
     // keep: leave the focus alone, because something else takes it next.
     function close(keep) {
       if (!card) return;
-      card = null;
+      card = spot = null;
       cardSlot.hidden = true;
       cardSlot.replaceChildren();
       showChip();
@@ -119,8 +130,8 @@
     }
 
     // --- the question ---
-    function showAsk({ passages, subject, sizes }) {
-      const question = h('textarea', { id: 'q', rows: 2, placeholder: 'e.g. Why does this step work?' });
+    function showAsk({ spot: at, passages, subject, sizes }) {
+      const question = h('textarea', { id: 'q', rows: 2, placeholder: 'e.g. Why does this step work?', ariaLabel: 'Question' });
       const name = h('input', { id: 's', type: 'text', value: subject, placeholder: 'e.g. Algebra' });
       const labels = {
         passages: passages.length === 1 ? 'The passage only' : 'The passages only',
@@ -142,15 +153,18 @@
       }
       open('ask', 'Ask about ' + many(passages.length, 'passage'),
         h('div', { class: 'body' },
-          h('label', { htmlFor: 'q' }, 'Question'), question,
-          h('label', { htmlFor: 's' }, 'Subject'), name,
-          h('fieldset', { class: 'modes' }, h('legend', {}, 'What goes along'), modes)),
-        [go, h('span', { class: 'hint' }, 'You press Send')],
+          question,
+          h('details', { class: 'fold', ontoggle: place }, h('summary', {}, 'Name and context'),
+            h('label', { htmlFor: 's' }, 'Name'), name,
+            h('fieldset', { class: 'modes' }, h('legend', {}, 'What goes along'), modes))),
+        [go, h('span', { class: 'hint' }, 'Then press Send there')],
         (e, at) => {
           if (e.key !== 'Enter' || e.isComposing || e.shiftKey || at.localName === 'button') return false;
           submit();
           return true;
         });
+      spot = at;
+      place();
       question.focus();
     }
 
@@ -230,7 +244,7 @@
           it.options.map((o, i) => h('div', { class: i === it.used ? 'used' : '' }, (i === it.used ? '\u2713 ' : '') + o.css, h('i', {}, String(o.count)))))
       );
       const report = () =>
-        location.pathname.replace(/[\w-]{20,}/, '<id>') + '\n' +
+        location.pathname.replace(/[\w-]{20,}/, '<id>') + '\nroom: ' + innerWidth + ' wide, panel ' + act.about() + '\n' +
         items.map((it) => it.name + ': ' + it.options.map((o) => o.css + ' = ' + o.count).join(', ')).join('\n');
       open('check', 'Check this page', h('div', { class: 'body checks' },
         h('p', { class: 'hint' }, 'Open a chat with an answer first. "No match" means a line to fix in src/selectors.js.'), list), [

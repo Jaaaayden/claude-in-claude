@@ -36,36 +36,50 @@
     return tall(above) >= 260 || tall(above) >= tall(below) ? above : below;
   }
 
-  // tight: a message box narrower than this is too cramped to type in.
-  const PANEL = { min: 340, best: 460, chat: 560, edge: 8, tight: 380 };
+  // The section of the window that holds the side chats. min, best: width of a single one. side: least
+  // width when they stand side by side. chat: what the main chat keeps. tight: a message box narrower
+  // than this is too cramped to type in. pane: least height of one. bar: the row of tabs on top.
+  const PANEL = { min: 340, best: 460, side: 360, chat: 560, tight: 380, pane: 250, bar: 44, most: 4 };
 
-  // How wide the panel is, and whether the chat column moves aside ('beside') or is covered ('over').
-  // wanted: the width the person last chose. An overlay always leaves a strip of the chat to click.
-  function panelSize(viewWidth, wanted = PANEL.best) {
-    const spare = viewWidth - PANEL.chat - 2 * PANEL.edge;
-    if (spare >= PANEL.min) return { side: 'beside', width: Math.round(clamp(wanted, PANEL.min, spare)) };
-    return { side: 'over', width: Math.round(clamp(wanted, Math.min(PANEL.min, viewWidth - 56), viewWidth - 56)) };
+  // How many can be stacked in a window this high.
+  const rowsIn = (viewHeight) => clamp(Math.floor((viewHeight - PANEL.bar) / PANEL.pane), 1, 3);
+
+  // How `n` side chats fit beside the chat. They stand side by side if the chat keeps enough room, else
+  // they are stacked. claude.ai opens a panel of its own on the right, e.g. for an artifact: then ours
+  // gets narrower, and if the chat is still cramped, ours covers that panel instead. It also covers when
+  // the page does not move aside.
+  // column: the width wanted for one. rows: the most that can be stacked. stacked: never side by side.
+  // measure(width): makes room for that width (0: none) and returns the message box, or null.
+  // Returns { side: 'beside' | 'over', width, cols, dim }. dim: the chat itself is covered, so it needs a
+  // way back. The page is left as the result needs it.
+  function sharePanel(viewWidth, column, measure, { n = 1, rows = 3, stacked = false } = {}) {
+    const spare = viewWidth - PANEL.chat;
+    const least = Math.ceil(n / rows);
+    const least1 = (cols) => cols * (cols > 1 ? PANEL.side : PANEL.min);
+    const free = (width) => viewWidth - width + 4;
+    if (spare >= PANEL.min) {
+      for (let cols = stacked ? least : Math.min(n, 3); cols >= 1; cols--) {
+        if (least1(cols) > spare) continue;
+        for (const width of new Set([Math.round(clamp(cols * column, least1(cols), spare)), least1(cols)])) {
+          const box = measure(width);
+          if (!box || (box.right <= free(width) && box.right - box.left >= PANEL.tight)) return { side: 'beside', width, cols, dim: false };
+        }
+      }
+    }
+    const box = measure(0);
+    const width = Math.round(clamp(column, Math.min(PANEL.min, viewWidth - 56), viewWidth - 56));
+    return { side: 'over', width, cols: 1, dim: spare < PANEL.min || (!!box && box.right > free(width)) };
   }
 
-  // The same, but looking at how the page takes it. claude.ai opens a panel of its own on the right,
-  // e.g. for an artifact: then ours gets narrower, and if the chat is still cramped, ours covers that
-  // panel instead. It also covers when the page does not move aside.
-  // measure(width): makes room for a panel that wide (0: none) and returns the message box, or null.
-  // Returns { side, width, dim }. dim: the chat itself is covered, so it needs a way back.
-  // The page is left as the result needs it.
-  function sharePanel(viewWidth, wanted, measure) {
-    const size = panelSize(viewWidth, wanted);
-    const free = (width) => viewWidth - width - 2 * PANEL.edge + 4;
-    if (size.side === 'beside') {
-      for (const width of new Set([size.width, PANEL.min])) {
-        const box = measure(width);
-        if (!box || (box.right <= free(width) && box.right - box.left >= PANEL.tight)) return { side: 'beside', width, dim: false };
-      }
-      const box = measure(0);
-      return { side: 'over', width: size.width, dim: !!box && box.right > free(size.width) };
+  // Which column each of n goes in, in order: [0, 1, 1] for three in two columns.
+  function spread(n, cols) {
+    const out = [];
+    for (let c = 0, left = n; c < cols; c++) {
+      const here = Math.floor(left / (cols - c));
+      for (let i = 0; i < here; i++) out.push(c);
+      left -= here;
     }
-    measure(0);
-    return { ...size, dim: true };
+    return out;
   }
 
   // Tops for markers of height `size`, in order, so that none cover each other.
@@ -80,5 +94,5 @@
     return out;
   }
 
-  return { placeWindow, freeArea, panelSize, sharePanel, stackMarkers, PANEL };
+  return { placeWindow, freeArea, rowsIn, sharePanel, spread, stackMarkers, PANEL };
 });

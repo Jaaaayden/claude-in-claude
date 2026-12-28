@@ -75,6 +75,26 @@
   }
   style.css = null;
 
+  // Frees `px` on the right of the page for our panel; 0 gives it back. A margin does it for most
+  // layouts. What is sized by the window itself and still reaches under the panel is held back by name.
+  let held = [];
+  function giveRoom(px) {
+    for (const el of held) el.style.removeProperty('max-width');
+    held = [];
+    style(px ? `body { margin-right: ${px}px !important; width: auto !important; min-width: 0 !important; max-width: calc(100vw - ${px}px) !important; }
+body > * { max-width: 100% !important; }` : '');
+    const inside = px && (messageBox() || column());
+    if (!inside) return;
+    const chain = [];
+    for (let el = inside.parentElement; el && el !== document.body; el = el.parentElement) chain.unshift(el);
+    for (const el of chain) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || r.right <= innerWidth - px + 1) continue;
+      el.style.setProperty('max-width', Math.max(0, innerWidth - px - r.left) + 'px', 'important');
+      held.push(el);
+    }
+  }
+
   const chatTitle = () => document.title.replace(RH.TITLE_SUFFIX, '').trim() || 'Chat';
 
   // --- messages and passages --------------------------------------------------------------------
@@ -252,7 +272,7 @@
   function viewArea() {
     const first = messages()[0];
     const s = scrollerOf(first ? first.el : column() || document.body);
-    const r = s === document.scrollingElement ? { top: 0, bottom: innerHeight, left: 0, right: innerWidth } : s.getBoundingClientRect();
+    const r = s === document.scrollingElement ? { top: 0, bottom: innerHeight, left: 0, right: column()?.getBoundingClientRect().right || innerWidth } : s.getBoundingClientRect();
     const box = boxArea();
     const low = box && box.top > r.top + 80 ? Math.min(r.bottom, box.top) : r.bottom;
     return { top: Math.max(0, r.top), bottom: Math.min(innerHeight, low), left: r.left, right: Math.min(innerWidth, r.right) };
@@ -336,6 +356,12 @@
   // A long text leaves the box scrolled to its end. Show the question instead.
   function toTop(box) {
     for (let el = box, i = 0; el && i < 4; el = el.parentElement, i++) el.scrollTop = 0;
+  }
+
+  // In a short side chat the Send button can be below the edge.
+  function showSend() {
+    const el = matches('sendButton').filter(shown).pop() || messageBox();
+    if (el && el.getBoundingClientRect().bottom > innerHeight - 4) el.scrollIntoView({ block: 'end' });
   }
 
   // Takes our own earlier texts out of the box, and nothing else. Returns true if there were any.
@@ -441,7 +467,7 @@
     });
 
   RH.page = {
-    messageBox, boxArea, viewArea, isDark, chatTitle, modelName, answering, lastAnswer, textIn, unsent, sameText, takeOut, column, style,
-    messages, selected, clearSelection: () => getSelection().removeAllRanges(), locate, refreshed, paint, goTo, fill, copy, check, waitFor, sleep,
+    messageBox, boxArea, viewArea, isDark, chatTitle, modelName, answering, lastAnswer, textIn, unsent, sameText, takeOut, column, style, giveRoom,
+    messages, selected, selectionRect: () => (getSelection().isCollapsed ? null : getSelection().getRangeAt(0).getBoundingClientRect()), clearSelection: () => getSelection().removeAllRanges(), locate, refreshed, paint, goTo, fill, showSend, copy, check, waitFor, sleep,
   };
 })();

@@ -9,31 +9,41 @@ extension only opens chats and fills in message boxes.
 ## Load it
 
 1. Open `chrome://extensions` and turn on Developer mode.
-2. Click "Load unpacked" and choose this folder. Coming from 0.1: press the reload arrow on its card, and your map stays.
+2. Click "Load unpacked" and choose this folder. Coming from an older version: press the reload arrow on its card, and your side chats stay.
 3. Reload any claude.ai tab that was already open.
 
 ## Use it
 
+1. Select text in an answer and click "Ask on the side".
+2. Type the question and press Enter. A side chat opens in its own part of the window, filled in.
+3. Press Send there. Pick another model first if you like, e.g. Haiku for a quick definition.
+
+Ask about something else and a second side chat opens next to the first. Up to four show at once: side by side when
+the window is wide enough, else stacked. The main chat moves aside.
+
+- **The row on top**: every side chat of this conversation. The shaded ones are on show; click another to open it.
+- **Source**: jumps to the lines a side chat is about. The numbers in the main chat do the reverse.
+- **... menu**: copy a selected line into the main chat, add context from another side chat, show only this one, move it
+  to its own window, or put it away as understood.
+- **Lines between them**: drag to resize, double-click to even out. The left edge sets the width of the whole part.
+- **Stack / side by side**: the button in the row on top, when both fit.
+- **List**: all side chats, also those of other conversations, with search. Arrows move, Enter opens, J goes to the
+  source, U marks it understood, Del twice removes it (the chat itself stays on claude.ai).
+
 | Key | Does |
 |---|---|
-| Alt+A | Picks the selected text, e.g. one line from Algebra and one from Geometry |
-| Alt+Q | Asks one question about everything picked, or about the selection, in a new side chat |
-| Alt+W | Adds it to a side chat that is already open, e.g. one more line for Geometry |
+| Alt+Q | Asks about the selection, or about everything picked, in a new side chat |
+| Alt+A | Picks the selected text for later, e.g. one line from Algebra and one from Geometry |
+| Alt+W | Adds it to a side chat you have, e.g. one more line for Geometry |
 | Alt+L | Links another side chat into this one: its passages, or its latest answer |
 | Alt+B | Brings the text selected in a side chat back to the main chat's message box |
 | Alt+S | Jumps between a side chat and its source passage |
 | Alt+J, Alt+K | Next and previous side chat |
 | Alt+1 to 9 | Opens the side chat with that number |
 | Alt+M | Shows or hides the list (also in the toolbar popup) |
-| Alt+X | Closes or reopens the panel |
+| Alt+X | Closes or reopens them all |
 
 They also work while you type in a side chat. Change them under List > Hotkeys.
-
-- **Markers**: a number beside each source passage opens its side chat; point at it to see the question.
-- **Panel**: drag its left edge to resize. The path above the chat, e.g. Guide > Algebra > Half of b, goes up a level.
-- **List**: the side chats of the conversation on screen. "All conversations" shows every one, with search.
-- **In the list**: arrows move, Enter opens, J goes to the source, U marks it understood, Del twice removes it (the
-  chat itself stays on claude.ai).
 
 ## When claude.ai changes
 
@@ -44,7 +54,7 @@ If claude.ai ever refuses to load inside a frame, side chats open in small windo
 
 ## Permissions
 
-- `storage`: keeps the map, picked passages, hotkeys and panel width on this computer.
+- `storage`: keeps the map, picked passages, hotkeys and layout on this computer.
 - `https://claude.ai/*` (content script): reads the passages you pick and fills the message box. It also runs in
   frames, for the chats in the panel; in any other frame it does nothing.
 
@@ -52,7 +62,7 @@ If claude.ai ever refuses to load inside a frame, side chats open in small windo
 
 - Text only: images and files are not carried along.
 - Side chats show up in Claude's own Recents.
-- Three side chats stay loaded; an older one loads again when you open it.
+- The side chats on show stay loaded, and at least three; an older one loads again when you open it.
 - A passage that changed, or that appears twice, is reported and not jumped to.
 - An unsent question is stored and taken out of the box when its side chat is put away, because claude.ai would show
   it in your next new chat. Text of your own is never taken out.

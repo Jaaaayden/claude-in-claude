@@ -87,9 +87,22 @@ const scrollTo = async (page, top) => {
 };
 const painted = (page, name) => page.evaluate((n) => [...(CSS.highlights.get(n) || [])].map((r) => r.toString()), name);
 
-// The side chat on show, as a frame.
+// The pane of the side chat in use, or of the one with this name.
+async function pane(page, name) {
+  const id = await ui(page, name ? `.tab:has-text("${name}")` : '.tab[aria-current=true]').first().getAttribute('data-id');
+  return ui(page, `.pane[data-id=${id}]`);
+}
+// Presses a button of that pane, in its menu if it is not on the line itself.
+async function press(page, what, name) {
+  const at = await pane(page, name);
+  if (!['source', 'hide'].includes(what)) await at.locator('[data-do=more]').click();
+  await at.locator(`[data-do=${what}]`).click();
+}
+// The side chats on show, in order.
+const panes = (page) => ui(page, '.pane.on').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { name: e.querySelector('.path b').textContent, left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), at: e.classList.contains('at') }; }));
+// The side chat in use, as a frame.
 async function side(page, has) {
-  const el = await ui(page, 'iframe.top').elementHandle();
+  const el = await (await pane(page)).locator('iframe').elementHandle();
   const frame = await el.contentFrame();
   await frame.waitForFunction(() => window.ready);
   await box(frame).waitFor();
@@ -100,6 +113,7 @@ async function side(page, has) {
 async function asks(page, where, question, { subject, mode } = {}) {
   await where.locator('body').press('Alt+q');
   await ui(page, 'textarea').waitFor();
+  if (mode || subject) await ui(page, '.fold summary').click();
   if (mode) await ui(page, `input[value=${mode}]`).check();
   await ui(page, 'textarea').fill(question);
   if (subject) await ui(page, 'input#s').fill(subject);
@@ -107,7 +121,7 @@ async function asks(page, where, question, { subject, mode } = {}) {
   await ui(page, '.card').waitFor({ state: 'hidden' });
   return side(page, question);
 }
-const tabs = (page) => ui(page, '.tab').evaluateAll((els) => els.map((e) => e.querySelector('.num').textContent + ' ' + e.querySelector('.name').textContent + (e.getAttribute('aria-selected') === 'true' ? ' *' : '')));
+const tabs = (page) => ui(page, '.tab').evaluateAll((els) => els.map((e) => e.querySelector('.num').textContent + ' ' + e.querySelector('.name').textContent + (e.getAttribute('aria-current') === 'true' ? ' *' : '')));
 const rows = (page) => ui(page, '.row').evaluateAll((els) => els.map((e) => [e.querySelector('.num').textContent, e.querySelector('b').textContent, +e.getAttribute('aria-level'), e.querySelector('.state').textContent]));
 const marks = (page) => ui(page, '.mark').evaluateAll((els) => els.filter((e) => e.style.display !== 'none').map((e) => e.textContent));
 // Waits until exactly these markers show.
@@ -123,4 +137,4 @@ async function seeMarks(page, want) {
 const toast = (page, text) => ui(page, `.toast:has-text("${text}")`).waitFor({ timeout: 30000 });
 const rect = (loc) => loc.evaluate((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; });
 
-module.exports = { makePerson, GUIDE, TRIP, OUT, shot, ui, box, boxText, waitBox, count, select, scrollTo, painted, side, asks, tabs, rows, marks, seeMarks, toast, rect };
+module.exports = { makePerson, GUIDE, TRIP, OUT, shot, ui, box, boxText, waitBox, count, select, scrollTo, painted, side, pane, panes, press, asks, tabs, rows, marks, seeMarks, toast, rect };

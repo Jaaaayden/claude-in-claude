@@ -1,19 +1,18 @@
-// The docked panel: tabs, the path of the open side chat, its actions, the frames, and the list.
+// The section of the window for side chats: a row with all of them, the open ones below it (panes.js),
+// and the list.
 // It only draws and reports clicks. main.js decides.
 (function () {
   const RH = globalThis.RH;
   if (RH.ROLE !== 'top') return;
   const { h, many } = RH;
-  const { edge: EDGE } = RH.PANEL;
 
   const ICONS = {
     list: 'M3 4.5h10M3 8h10M3 11.5h6',
     close: 'M4 4l8 8M12 4l-8 8',
     source: 'M6 3.5 3 6.5l3 3M3 6.5h6.5a3.5 3.5 0 0 1 3.5 3.5v2.5',
-    back: 'M13 3.5v9M10 8H3M6 5 3 8l3 3',
-    link: 'M7 9.5a2.4 2.4 0 0 0 3.4 0l2-2A2.4 2.4 0 0 0 9 4.1l-.8.8M9 6.5a2.4 2.4 0 0 0-3.4 0l-2 2A2.4 2.4 0 0 0 7 11.9l.8-.8',
-    pop: 'M9 3h4v4M13 3 8 8M6.5 4H4.2A1.2 1.2 0 0 0 3 5.2v6.6A1.2 1.2 0 0 0 4.2 13h6.6a1.2 1.2 0 0 0 1.2-1.2V9.5',
-    done: 'M3.5 8.5l3 3 6-7',
+    more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
+    columns: 'M3 3.5h10v9H3zM8 3.5v9',
+    stack: 'M3 3.5h10v9H3zM3 8h10',
   };
   function icon(name) {
     const make = (tag, attrs) => {
@@ -28,49 +27,57 @@
 
   RH.makePanel = function (shadow, act) {
     const sheet = h('div', { class: 'sheet' });
-    const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Side chats' });
-    const listButton = h('button', { class: 'tool', 'data-do': 'list', onclick: () => act.toggleList() }, icon('list'));
+    const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'Side chats' });
+    const wayButton = h('button', { class: 'tool', 'data-do': 'way', hidden: true, onclick: () => act.setStacked(!stacked) });
+    const listButton = h('button', { class: 'tool wide', 'data-do': 'list', onclick: () => act.toggleList() }, icon('list'), 'List');
     const closeButton = h('button', { class: 'tool', 'data-do': 'close', 'aria-label': 'Close the panel', onclick: () => act.closePanel() }, icon('close'));
-    const path = h('div', { class: 'path' });
-    const tools = h('div', { class: 'tools' });
-    const sub = h('div', { class: 'sub' }, path, tools);
     const strip = h('div', { class: 'strip', hidden: true });
     const stage = h('div', { class: 'stage' });
-    const notice = h('div', { class: 'notice', hidden: true });
     const list = h('div', { class: 'list', hidden: true });
-    stage.append(notice);
-    const inner = h('div', { class: 'inner' }, h('div', { class: 'bar' }, listButton, tabs, closeButton), sub, strip, stage, list);
+    const inner = h('div', { class: 'inner' }, h('div', { class: 'bar' }, tabs, wayButton, listButton, closeButton), strip, stage, list);
     const grip = h('div', { class: 'grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Panel width', tabIndex: 0, title: 'Drag to resize' });
     const el = h('section', { class: 'panel', role: 'complementary', 'aria-label': 'Side chats', hidden: true }, sheet, inner, grip);
     const scrim = h('button', { class: 'scrim', hidden: true, onclick: () => act.closePanel() }, h('span', {}, 'Back to the chat'));
     shadow.append(scrim, el);
+    const panes = RH.makePanes(stage, act, icon, (on) => el.classList.toggle('sizing', on));
 
-    let wanted = RH.PANEL.best;
-    let size = RH.panelSize(innerWidth, wanted);
+    let wanted = RH.PANEL.best; // the width of one side chat
+    let stacked = false; // the person wants them on top of each other
+    let ids = []; // the side chats on show
+    let size = { side: 'beside', width: wanted, cols: 1, dim: false };
     let shown = false;
     let run = null; // the opening or closing movement
 
     // --- size, and making room -------------------------------------------------------------------
 
-    const taken = (width) => width + 2 * EDGE;
-    const room = (width) => {
-      const t = taken(width);
-      return `body { margin-right: ${t}px !important; width: auto !important; min-width: 0 !important; max-width: calc(100vw - ${t}px) !important; }
-body > * { max-width: 100% !important; }`;
-    };
     const boxNow = () => RH.page.boxArea();
     const middle = (b) => b && (b.left + b.right) / 2;
 
     // Moves the page's chat column aside, or covers it. See sharePanel in place.js.
+    const share = (n, way) => RH.sharePanel(innerWidth, wanted, (width) => (RH.page.giveRoom(width), boxNow()), { n, rows: RH.rowsIn(innerHeight), stacked: way });
+    let slide = null; // the chat column on its way: where it is then says nothing about its place
     function fit() {
-      size = shown
-        ? RH.sharePanel(innerWidth, wanted, (width) => (RH.page.style(width ? room(width) : ''), boxNow()))
-        : (RH.page.style(''), { ...RH.panelSize(innerWidth, wanted), dim: false });
+      if (slide) slide.cancel();
+      slide = null;
+      const n = Math.max(1, ids.length);
+      const both = shown && n > 1 && !el.classList.contains('sizing') && share(n, !stacked).cols; // could they stand the other way as well?
+      if (shown) size = share(n, stacked);
+      else RH.page.giveRoom(0);
+      if (!el.classList.contains('sizing')) wayButton.hidden = !both || both === size.cols;
       el.style.width = size.width + 'px';
       el.classList.toggle('over', size.side === 'over');
-      if (size.dim && scrim.hidden) RH.motion.play(scrim, [{ opacity: 0 }, { opacity: 1 }], 240);
-      scrim.hidden = !size.dim;
-      scrim.style.right = taken(size.width) + 'px';
+      if (size.dim && shown && scrim.hidden) RH.motion.play(scrim, [{ opacity: 0 }, { opacity: 1 }], 240);
+      scrim.hidden = !(size.dim && shown);
+      scrim.style.right = size.width + 'px';
+    }
+    // Is there room for this many at once?
+    function canHold(n) {
+      if (n > RH.PANEL.most) return false;
+      if (!shown) return n <= RH.rowsIn(innerHeight);
+      if (slide) slide.cancel();
+      const { cols } = share(n, stacked);
+      fit(); // trying it moved the page
+      return Math.ceil(n / cols) <= RH.rowsIn(innerHeight);
     }
     let last = null; // the message box after the last fit
     let watched = null;
@@ -84,7 +91,8 @@ body > * { max-width: 100% !important; }`;
         sizes.disconnect();
         sizes.observe((watched = RH.page.messageBox()));
       }
-      if (glide && was && now && Math.abs(was - now) > 1 && RH.motion.play(RH.page.column(), [{ transform: `translateX(${was - now}px)` }, { transform: 'none' }], 340)) act.moved(400);
+      if (glide && was && now && Math.abs(was - now) > 1) slide = RH.motion.play(RH.page.column(), [{ transform: `translateX(${was - now}px)` }, { transform: 'none' }], 340);
+      if (slide) act.moved(400);
       else act.moved(0);
     }
     // The page changed: claude.ai may have opened or closed its own panel or sidebar.
@@ -92,12 +100,20 @@ body > * { max-width: 100% !important; }`;
       if (!shown || run || el.classList.contains('sizing')) return;
       const b = boxNow();
       if (!b || (last && Math.abs(b.left - last.left) < 24 && Math.abs(b.right - last.right) < 24)) return;
-      makeRoom(false);
+      relayout();
     }
 
-    function setWidth(px, done) {
-      wanted = RH.panelSize(innerWidth, px).width;
+    function relayout() {
       makeRoom(false);
+      panes.show(ids, size.cols, { still: true });
+      const most = size.cols * RH.rowsIn(innerHeight);
+      if (shown && ids.length > most) act.trim(most);
+    }
+
+    // px: the width of the whole panel.
+    function setWidth(px, done) {
+      wanted = Math.round(Math.max(RH.PANEL.min, Math.min(innerWidth - 56, px)) / size.cols);
+      relayout();
       grip.setAttribute('aria-valuenow', String(size.width));
       if (done) act.keepWidth(wanted);
     }
@@ -107,15 +123,23 @@ body > * { max-width: 100% !important; }`;
       grip.setPointerCapture(e.pointerId);
       el.classList.add('sizing'); // the frames must not swallow the drag
       const off = e.clientX - el.getBoundingClientRect().left;
-      const move = (m) => setWidth(innerWidth - EDGE - m.clientX + off);
+      const move = (m) => setWidth(innerWidth - m.clientX + off);
       grip.addEventListener('pointermove', move);
       grip.addEventListener('lostpointercapture', () => {
         el.classList.remove('sizing');
         grip.removeEventListener('pointermove', move);
-        setWidth(wanted, true);
+        setWidth(size.width, true);
       }, { once: true });
     });
-    addEventListener('resize', () => makeRoom(false));
+    addEventListener('resize', () => {
+      relayout();
+    });
+    function setStacked(on) {
+      stacked = on;
+      makeRoom(shown);
+      panes.show(ids, size.cols);
+      if (state) render(state);
+    }
 
     // --- opening and closing ---------------------------------------------------------------------
 
@@ -138,10 +162,12 @@ body > * { max-width: 100% !important; }`;
       shown = true;
       if (run) { // it was on its way out: turn around
         run.back();
-        return makeRoom(true);
+        makeRoom(true);
+        return panes.show(ids, size.cols, { still: true });
       }
       el.hidden = false;
       makeRoom(from !== 'still');
+      panes.show(ids, size.cols, { still: true });
       if (from === 'still') return;
       run = RH.motion.grow(sheet, inner, from || edge());
       if (run) settle();
@@ -158,54 +184,12 @@ body > * { max-width: 100% !important; }`;
       settle();
     }
 
-    // --- frames ----------------------------------------------------------------------------------
-    // A frame reloads when it moves in the page, so once added it stays put until it is dropped.
-
-    let front = null;
-    function addFrame(url, name) {
-      const f = h('iframe', { class: 'frame', src: url, title: 'Side chat: ' + name });
-      f.inert = true;
-      stage.append(f);
-      return f;
-    }
-    // from: a rect it grows out of. way: 1 or -1, the side it comes in from. Otherwise it just shows.
-    function showFrame(f, { from, way } = {}) {
-      if (front === f) return;
-      const old = front;
-      front = f;
-      if (old) old.inert = true;
-      for (const x of stage.querySelectorAll('.frame')) if (x !== old && x !== f) x.classList.remove('on', 'top');
-      const away = () => old && old !== front && old.classList.remove('on');
-      if (old) old.classList.remove('top');
-      if (!f) return away();
-      f.classList.add('on', 'top');
-      const to = f.getBoundingClientRect();
-      const start = from ? `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` : way ? `translateX(${way * 32}px)` : null;
-      const anim = start && shown && !run && RH.motion.play(f, [{ transform: start, opacity: 0 }, { opacity: 1, offset: from ? 0.35 : 0.6 }, { transform: 'none', opacity: 1 }], 320);
-      if (anim) anim.finished.then(away, away);
-      else away();
-    }
-    function dropFrame(f) {
-      if (front === f) front = null;
-      f.remove();
-    }
-
-    // Over the frame: loading, or the chat is somewhere else. null shows the frame.
-    // buttons: [[label, action]]
-    let said = null;
-    function say(text, buttons = [], busy) {
-      if (said === text) return;
-      said = text;
-      if (!text) {
-        const gone = RH.motion.play(notice, [{ opacity: 1 }, { opacity: 0 }], 200);
-        const hide = () => said || (notice.hidden = true);
-        if (gone) gone.finished.then(hide, hide);
-        else hide();
-        return;
-      }
-      notice.replaceChildren(busy ? h('div', { class: 'pulse', 'aria-hidden': 'true' }) : '', h('p', { role: 'status' }, text),
-        buttons.length ? h('div', { class: 'more' }, buttons.map(([label, go], i) => h('button', { class: i ? '' : 'go', onclick: go }, label))) : '');
-      notice.hidden = false;
+    // The side chats on show, in order. enter: see panes.js.
+    function setPanes(next, enter = {}) {
+      const grew = next.length !== ids.length;
+      ids = [...next];
+      if (grew && shown) makeRoom(!enter.still);
+      panes.show(ids, size.cols, shown && !run ? enter : { still: true });
     }
 
     // --- drawing ---------------------------------------------------------------------------------
@@ -220,48 +204,31 @@ body > * { max-width: 100% !important; }`;
     }
     const tipFor = (text, key) => text + (key ? ' (' + key + ')' : '');
 
-    // s: { chats, active, view: 'chat' | 'list', all, query, groups, self, popped, busy, tray, keys, path }
+    // s: { chats, active, view: 'chat' | 'list', all, query, groups, self, popped, busy, tray, keys, paths }
     let state = null;
     let scrolledTo = null;
     function render(s) {
       state = s;
-      const at = s.chats.find((c) => c.id === s.active);
-      redraw(tabs, () => s.chats.filter((c) => !c.understood || c.id === s.active).map((c) =>
-        h('button', {
-          class: 'tab ' + (s.busy.get(c.id) || ''), role: 'tab', 'data-key': c.id, 'data-id': c.id, tabIndex: c.id === s.active ? 0 : -1,
-          'aria-selected': String(c.id === s.active && s.view === 'chat'), title: (c.subject || 'Untitled') + ': ' + (c.question || 'Please explain this.'),
+      redraw(tabs, () => s.chats.filter((c) => !c.understood || ids.includes(c.id)).map((c) => {
+        const up = ids.includes(c.id) && s.view === 'chat';
+        return h('button', {
+          class: 'tab ' + (up ? 'up ' : '') + (s.busy.get(c.id) || ''), 'data-key': c.id, 'data-id': c.id,
+          'aria-pressed': String(up), 'aria-current': String(up && c.id === s.active), title: (c.subject || 'Untitled') + ': ' + (c.question || 'Please explain this.'),
           onclick: () => act.open(c.id, {}),
-        }, h('span', { class: 'num' }, c.n), h('span', { class: 'name' }, c.subject || 'Untitled'), h('span', { class: 'dot', 'aria-hidden': 'true' }))));
-      const on = tabs.querySelector('[aria-selected=true]');
+        }, h('span', { class: 'num' }, c.n), h('span', { class: 'name' }, c.subject || 'Untitled'), h('span', { class: 'dot', 'aria-hidden': 'true' }));
+      }));
+      const on = tabs.querySelector('[aria-current=true]');
       if (on && scrolledTo !== s.active) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       scrolledTo = s.active;
       listButton.setAttribute('aria-pressed', String(s.view === 'list'));
-      listButton.setAttribute('aria-label', s.view === 'list' && at ? 'Back to the side chat' : 'List of side chats');
-      listButton.title = tipFor('List', s.keys.map);
+      listButton.title = tipFor(s.view === 'list' && ids.length ? 'Back to the side chats' : 'All side chats, also of other conversations', s.keys.map);
       closeButton.title = tipFor('Close', s.keys.panel);
-
-      const chat = s.view === 'chat' && at;
-      sub.hidden = !chat;
+      wayButton.replaceChildren(icon(stacked ? 'columns' : 'stack'));
+      wayButton.title = stacked ? 'Put them side by side' : 'Stack them';
+      wayButton.setAttribute('aria-label', wayButton.title);
       stage.classList.toggle('off', s.view === 'list');
       list.hidden = s.view !== 'list';
-      if (chat) {
-        redraw(path, () => s.path.flatMap((n, i) => {
-          const end = i === s.path.length - 1;
-          const name = n.subject || 'Untitled';
-          return [
-            i ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '\u203a') : null,
-            end ? h('b', { title: name }, name) : h('button', { 'data-key': 'p' + n.id, title: i ? name : 'To the main chat', onclick: () => (i ? act.open(n.id, {}) : act.toMain()) }, name),
-          ].filter(Boolean);
-        }));
-        const tool = (name, label, key, go, text) => h('button', { class: 'tool' + (text ? ' wide' : ''), 'data-key': name, 'data-do': name, title: tipFor(label, key), 'aria-label': label, onclick: go }, icon(name), text || '');
-        redraw(tools, () => [
-          tool('source', 'Go to the source passage', s.keys.source, () => act.toSource(at.id), 'Source'),
-          tool('back', 'Bring the selected text back to the main chat', s.keys.back, () => act.back(at.id)),
-          tool('link', 'Link another side chat into this one', s.keys.link, () => act.link(at.id)),
-          s.popped.has(at.id) ? null : tool('pop', 'Pop out into its own window', '', () => act.popOut(at.id)),
-          tool('done', 'Understood: put this side chat away', '', () => act.understood(at.id)),
-        ].filter(Boolean));
-      }
+      panes.render(s, redraw);
 
       strip.hidden = !s.tray;
       if (s.tray) {
@@ -299,7 +266,7 @@ body > * { max-width: 100% !important; }`;
         if (!rows.length) {
           return [s.all && s.query
             ? h('p', { class: 'hint' }, 'Nothing found for \u201c' + s.query + '\u201d')
-            : h('p', { class: 'hint' }, 'No side chats here yet. Select a line, then press ', h('kbd', {}, RH.keyLabel('ask', s.keys)), '.')];
+            : h('p', { class: 'hint' }, 'No side chats here yet. Select a line in the chat, then click Ask or press ', h('kbd', {}, RH.keyLabel('ask', s.keys)), '.')];
         }
         return groupsNow().flatMap((g) => [
           g.chat && h('button', { class: 'group', 'data-key': 'g' + g.chat.id, title: 'Go to this conversation', onclick: () => act.toConversation(g.chat.id) },
@@ -312,7 +279,7 @@ body > * { max-width: 100% !important; }`;
     function row(r) {
       const s = state;
       const on = r.id === picked;
-      const word = r.understood ? 'Understood' : s.popped.has(r.id) ? 'In a window' : r.id === s.active ? 'Open' : r.url ? '' : 'Not sent';
+      const word = r.understood ? 'Understood' : s.popped.has(r.id) ? 'In a window' : ids.includes(r.id) ? 'Open' : r.url ? '' : 'Not sent';
       const acts = on && [
         h('button', { 'data-key': 'o' + r.id, onclick: () => act.open(r.id, {}) }, 'Open', h('kbd', {}, 'Enter')),
         h('button', { 'data-key': 's' + r.id, onclick: () => act.toSource(r.id) }, 'Source', h('kbd', {}, 'J')),
@@ -351,8 +318,9 @@ body > * { max-width: 100% !important; }`;
     function key(e) {
       const on = e.composedPath()[0];
       if (e.ctrlKey || e.altKey || e.metaKey) return false;
+      if (panes.key(e)) return e.preventDefault(), true;
       if (e.key === 'Escape') {
-        if (state.view === 'list' && state.active) act.toggleList();
+        if (state.view === 'list' && ids.length) act.toggleList();
         else act.closePanel();
       } else if (on === grip && /^Arrow(Left|Right)$/.test(e.key)) setWidth(size.width + (e.key === 'ArrowLeft' ? 24 : -24), true);
       else if (on.closest('.tabs') && /^Arrow(Left|Right)$/.test(e.key)) act.step(e.key === 'ArrowRight' ? 1 : -1, true);
@@ -374,13 +342,27 @@ body > * { max-width: 100% !important; }`;
       return true;
     }
 
+    // A click elsewhere closes an open menu.
+    shadow.addEventListener('pointerdown', (e) => {
+      const menu = panes.menuEl();
+      if (menu && !menu.contains(e.target) && !e.target.closest('[data-do=more]')) panes.closeMenu();
+    }, true);
+
     return {
-      el, open, close, render, addFrame, showFrame, dropFrame, say, key, focusList, setWidth, check,
+      el, open, close, render, setPanes, canHold, key, focusList, setWidth, check, setStacked,
+      addFrame: panes.addFrame, dropFrame: panes.dropFrame, say: panes.say, paneRect: panes.rect, closeMenu: panes.closeMenu,
+      setColumn: (width) => (wanted = width),
       isOpen: () => shown,
       covers: () => !!size.dim, // the chat behind cannot be used
-      focusTab: () => (tabs.querySelector('[aria-selected=true]') || closeButton).focus(),
-      // Where cards and messages go while the panel is open.
-      area: () => (shown ? { right: EDGE + 10, width: Math.min(380, size.width - 20), top: EDGE + 92, bottom: innerHeight - EDGE - 10 } : null),
+      focusTab: () => (tabs.querySelector('[aria-current=true]') || closeButton).focus(),
+      about: () => size.side + ' ' + size.width + ' x' + size.cols,
+      // Where cards and messages go while the panel is open: over the side chat in use.
+      area() {
+        if (!shown) return null;
+        const p = state && state.view === 'chat' && state.active && !run && panes.rect(state.active);
+        const at = p && p.width ? p : { right: innerWidth, width: size.width, top: RH.PANEL.bar };
+        return { right: innerWidth - at.right + 10, width: Math.min(380, at.width - 20), top: at.top + 44, bottom: innerHeight - 10 };
+      },
     };
   };
 })();

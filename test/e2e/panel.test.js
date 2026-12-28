@@ -2,7 +2,7 @@
 // One long session, in order: later tests build on earlier ones.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { makePerson, GUIDE, TRIP, shot, ui, box, boxText, waitBox, count, select, scrollTo, painted, side, asks, tabs, rows, marks, seeMarks, toast, rect } = require('./person.js');
+const { makePerson, GUIDE, TRIP, shot, ui, box, boxText, waitBox, count, select, scrollTo, painted, side, pane, press, asks, tabs, rows, marks, seeMarks, toast, rect } = require('./person.js');
 
 let me;
 let main;
@@ -39,6 +39,7 @@ let geometry;
 test('a question opens a side chat beside the page, filled and not sent', async () => {
   await main.keyboard.press('Alt+q');
   await ui(main, 'textarea').waitFor();
+  await ui(main, '.fold summary').click();
   assert.equal(await ui(main, 'input#s').inputValue(), 'Algebra');
   await settle();
   await shot(main, '02-ask');
@@ -107,7 +108,7 @@ test('a side chat in a side chat, shown as a path', async () => {
   assert.ok(text.includes('### Where the formula comes from') && !text.includes('Claude responded'));
   await me.sends(square);
   assert.deepEqual(await tabs(main), ['1 Algebra', '1.1 Completing the square *', '2 Geometry']);
-  assert.equal((await ui(main, '.path').innerText()).replace(/\s+/g, ' '), 'Math study guide \u203a Algebra \u203a Completing the square');
+  assert.equal((await (await pane(main)).locator('.path').innerText()).replace(/\s+/g, ' '), 'Algebra \u203a Completing the square');
   await ui(main, '.toast').waitFor({ state: 'hidden', timeout: 12000 });
   await shot(main, '04-nested');
   me.sentNothingElse();
@@ -129,6 +130,7 @@ test('markers sit beside their passages, name the question, and open their chat'
   await mark.click();
   assert.deepEqual(await tabs(main), ['1 Algebra *', '1.1 Completing the square', '2 Geometry']);
   // The nested one has its marker inside the side chat.
+  await algebra.getByText('The left side becomes a perfect square.').last().scrollIntoViewIfNeeded(); // a short side chat may not show it yet
   await seeMarks(algebra, ['1.1']);
   await algebra.locator('rabbit-hole-panel .mark').click();
   assert.equal((await tabs(main))[1], '1.1 Completing the square *');
@@ -185,7 +187,7 @@ test('hotkeys work inside the frame: next, previous, by number, source and back,
 
 test('passages with several places: Next goes to the second', async () => {
   await ui(main, '.tab:has-text("Algebra")').click();
-  await ui(main, '[data-do=source]').click();
+  await press(main, 'source');
   await toast(main, 'Passage 1 of 2');
   await ui(main, '.toast button:text-is("Next")').click();
   await toast(main, 'Passage 2 of 2');
@@ -284,10 +286,13 @@ test('only the side chats of the conversation on screen show; All shows every on
   await settle();
   assert.deepEqual(await rows(main), [['1', 'Day two', 1, 'Open']]);
   await shot(main, '11-list-this');
+  const parts = await ui(main, '.row .line, .row .q, .row .acts').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.top, r.bottom]));
+  parts.slice(1).forEach(([top], i) => assert.ok(top >= parts[i][1] - 1, 'the lines of a row cover each other: ' + JSON.stringify(parts)));
   await ui(main, 'button:text-is("All conversations")').click();
   assert.deepEqual((await rows(main)).map((r) => r.slice(0, 3)), [['1', 'Day two', 1], ['1', 'Algebra', 1], ['1.1', 'Completing the square', 2], ['2', 'Geometry', 1]]);
   assert.deepEqual(await ui(main, '.group').allInnerTexts().then((t) => t.map((x) => x.replace(/\s+/g, ' ').trim())), ['Trip plan on screen', 'Math study guide']);
   await shot(main, '12-list-all');
+  assert.ok((await rect(ui(main, '.mark').first())).right < (await rect(ui(main, '.panel'))).left, 'the panel cuts the marker');
   await ui(main, '.search').fill('pi come');
   assert.deepEqual((await rows(main)).map((r) => r[1]), ['Geometry']);
 });
@@ -296,7 +301,7 @@ test('opening one from another conversation goes to that conversation first', as
   await ui(main, '.row').click();
   await ui(main, '.row').press('Enter');
   await main.waitForURL(GUIDE);
-  await ui(main, '.tab[aria-selected=true]:has-text("Geometry")').waitFor();
+  await ui(main, '.tab[aria-current=true]:has-text("Geometry")').waitFor();
   geometry = await side(main);
   assert.match(geometry.url(), /bbbb0002/);
   assert.deepEqual(await tabs(main), ['1 Algebra', '1.1 Completing the square', '2 Geometry *']);
@@ -306,9 +311,9 @@ test('returning to a conversation finds its panel as it was, and a reload too', 
   await main.click('nav a:text-is("Trip plan")');
   await ui(main, '.panel').waitFor({ state: 'hidden' });
   await main.click('nav a:text-is("Math study guide")');
-  await ui(main, '.tab[aria-selected=true]:has-text("Geometry")').waitFor();
+  await ui(main, '.tab[aria-current=true]:has-text("Geometry")').waitFor();
   await me.openPage(GUIDE, main);
-  await ui(main, '.tab[aria-selected=true]:has-text("Geometry")').waitFor();
+  await ui(main, '.tab[aria-current=true]:has-text("Geometry")').waitFor();
   geometry = await side(main);
   assert.match(geometry.url(), /bbbb0002/);
   await main.waitForTimeout(1500);
@@ -373,7 +378,7 @@ test("a person's own draft in a new chat is kept, and the question goes below it
   await toast(main, 'below the text already there');
   assert.match(await boxText(form), /^My own draft\n+Algebra: Why not a = 0\?/);
   // Put away before it was sent: the draft is still the person's.
-  await ui(main, '[data-do=done]').click();
+  await press(main, 'done');
   await main.waitForTimeout(1600);
   const left = await main.evaluate(() => localStorage.getItem('draft:/new'));
   assert.ok(left.startsWith('My own draft') && !left.includes('Why not a = 0?'), left);
@@ -391,7 +396,10 @@ test('understood puts a side chat away, and its marker shows a tick', async () =
   await settle();
   assert.ok(!(await tabs(main)).some((t) => t.includes('Completing')));
   algebra = await side(main);
+  await press(main, 'only'); // its long draft leaves no room for the chat in half the height
+  await settle();
   await scrollTo(algebra, 99999); // its passage is near the end of a long chat
+  await algebra.getByText('The left side becomes a perfect square.').last().scrollIntoViewIfNeeded();
   await seeMarks(algebra, ['\u2713']);
 });
 
@@ -443,7 +451,7 @@ test('a side chat pops out into its own window and comes back', async () => {
   await main.keyboard.press('Alt+2');
   await side(main);
   const opened = me.ctx.waitForEvent('page');
-  await ui(main, '[data-do=pop]').click();
+  await press(main, 'pop');
   const win = await opened;
   await win.waitForFunction(() => window.ready);
   assert.match(win.url(), /bbbb0002/);
@@ -470,7 +478,7 @@ test('a passage that changed is reported, not guessed', async () => {
   msg.html = old.replace('The area of a circle is', 'A circle has area');
   await me.openPage(GUIDE, main);
   await side(main);
-  await ui(main, '[data-do=source]').click();
+  await press(main, 'source');
   await toast(main, 'was not found');
   msg.html = old;
 });

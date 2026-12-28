@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { placeWindow, freeArea, panelSize, sharePanel, stackMarkers } = require('../../src/lib/place.js');
+const { placeWindow, freeArea, rowsIn, sharePanel, spread, stackMarkers } = require('../../src/lib/place.js');
 const { keyName, keyProblem, defaultKeys, mergeKeys, actionFor, keyLabel } = require('../../src/lib/keys.js');
 
 const screen = { left: 0, top: 0, width: 1920, height: 1040 };
@@ -25,22 +25,13 @@ test('the panel stays off the message box', () => {
   assert.equal(freeArea({ width: 1900, height: 900 }, { ...low, right: 1300 }, 340).bottom, 888);
 });
 
-test('the panel stands beside the chat when both fit, else covers it and leaves a strip', () => {
-  assert.deepEqual(panelSize(1280), { side: 'beside', width: 460 });
-  assert.deepEqual(panelSize(1280, 900), { side: 'beside', width: 704 });
-  assert.deepEqual(panelSize(1280, 10), { side: 'beside', width: 340 });
-  assert.deepEqual(panelSize(916, 460), { side: 'beside', width: 340 });
-  assert.equal(panelSize(915).side, 'over');
-  for (const w of [320, 480, 700, 915]) assert.ok(panelSize(w, 2000).width <= w - 56 && panelSize(w, 1).width > 0);
-});
-
 // A page whose chat column is `side` wide on the left, and whose own right-hand panel takes a share of
 // the rest. moves: whether it follows the room we make.
 const page = (view, { side = 230, own = 0, moves = true } = {}) => {
   const calls = [];
   const measure = (width) => {
     calls.push(width);
-    const room = view - (moves && width ? width + 16 : 0) - side;
+    const room = view - (moves && width ? width : 0) - side;
     const chat = room * (1 - own);
     const box = Math.min(720, chat - 32);
     return { left: side + (chat - box) / 2, right: side + (chat + box) / 2 };
@@ -48,22 +39,35 @@ const page = (view, { side = 230, own = 0, moves = true } = {}) => {
   return { measure, calls };
 };
 
-test("claude.ai's own panel: ours gets narrower first, then covers it, and dims the chat only if it covers that", () => {
-  const share = (view, wanted, shape) => {
-    const p = page(view, shape);
-    return { ...sharePanel(view, wanted, p.measure), left: p.calls.at(-1) };
-  };
-  assert.deepEqual(share(1600, 460), { side: 'beside', width: 460, dim: false, left: 460 });
-  // Half of it taken: 460 would leave a box of 415, still fine. On a smaller screen it is not.
-  assert.deepEqual(share(1600, 460, { own: 0.5 }), { side: 'beside', width: 460, dim: false, left: 460 });
-  assert.deepEqual(share(1500, 460, { own: 0.5 }), { side: 'beside', width: 340, dim: false, left: 340 });
+const share = (view, wanted, shape, more) => {
+  const p = page(view, shape);
+  return { ...sharePanel(view, wanted, p.measure, more), left: p.calls.at(-1) };
+};
+
+test("one side chat: beside the chat, narrower next to claude.ai's own panel, else over it", () => {
+  assert.deepEqual(share(1600, 460), { side: 'beside', width: 460, cols: 1, dim: false, left: 460 });
+  assert.deepEqual(share(1480, 460, { own: 0.5 }), { side: 'beside', width: 340, cols: 1, dim: false, left: 340 });
   // Too cramped even then: cover their panel. The chat, on the left half, stays in sight.
-  assert.deepEqual(share(1280, 460, { own: 0.5 }), { side: 'over', width: 460, dim: false, left: 0 });
+  assert.deepEqual(share(1280, 460, { own: 0.5 }), { side: 'over', width: 460, cols: 1, dim: false, left: 0 });
   // The page does not move at all, or the window is narrow: the chat is covered, so offer a way back.
-  assert.deepEqual(share(1280, 460, { moves: false }), { side: 'over', width: 460, dim: true, left: 0 });
-  assert.deepEqual(share(700, 460), { side: 'over', width: 460, dim: true, left: 0 });
+  assert.deepEqual(share(1280, 460, { moves: false }), { side: 'over', width: 460, cols: 1, dim: true, left: 0 });
+  assert.deepEqual(share(700, 460), { side: 'over', width: 460, cols: 1, dim: true, left: 0 });
+  for (const w of [320, 480, 700, 899]) assert.ok(share(w, 2000).width <= w - 56);
   // No message box on this page: nothing to protect.
   assert.equal(sharePanel(1280, 460, () => null).side, 'beside');
+});
+
+test('several: side by side while the chat keeps enough room, else stacked', () => {
+  const how = (view, n, more, shape) => { const { side, cols, width } = share(view, 460, shape, { n, ...more }); return [side, cols, width]; };
+  assert.deepEqual(how(1920, 2), ['beside', 2, 920]);
+  assert.deepEqual(how(1536, 2), ['beside', 2, 720], 'narrower ones first');
+  assert.deepEqual(how(1280, 2), ['beside', 1, 460], 'no room for two next to each other');
+  assert.deepEqual(how(1920, 3), ['beside', 3, 1080]);
+  assert.deepEqual(how(1920, 2, { stacked: true }), ['beside', 1, 460]);
+  assert.deepEqual(how(1920, 4, { stacked: true, rows: 3 }), ['beside', 2, 920], 'four do not fit in one stack');
+  assert.deepEqual(how(700, 3), ['over', 1, 460]);
+  assert.deepEqual([950, 690, 500, 300].map(rowsIn), [3, 2, 1, 1]);
+  assert.deepEqual([spread(3, 2), spread(4, 2), spread(2, 3), spread(3, 1)], [[0, 1, 1], [0, 0, 1, 1], [1, 2], [0, 0, 0]]);
 });
 
 test('markers keep their order and never cover each other', () => {

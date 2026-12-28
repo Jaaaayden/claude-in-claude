@@ -45,7 +45,7 @@
 
     let tray = []; // picked passages in this page
     let sources = []; // [{ id, n, subject, question, done, passage }]
-    let active = null; // the side chat on show
+    let active = []; // the side chats on show
     let spots = []; // [{ source, el, range, msg }]
     const pool = new Map(); // key -> button, so a hovered or focused marker survives a redraw
 
@@ -89,7 +89,7 @@
         RH.motion.play(el.firstChild, [{ transform: 'scale(.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], 280);
       }
       el.source = s;
-      el.className = 'mark' + (s.id === active ? ' on' : '') + (s.done ? ' done' : '');
+      el.className = 'mark' + (active.includes(s.id) ? ' on' : '') + (s.done ? ' done' : '');
       el.dataset.id = s.id;
       el.firstChild.textContent = s.done ? '\u2713' : s.n;
       el.setAttribute('aria-label', 'Side chat ' + s.n + ', ' + (s.subject || 'Untitled') + ': ' + (s.question || 'Please explain this.') + (s.done ? ' (understood)' : ''));
