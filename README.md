@@ -15,20 +15,26 @@ extension only opens chats and fills in message boxes.
 ## Use it
 
 1. Select text in an answer and click "Ask on the side".
-2. Type the question and press Enter. A side chat opens in its own part of the window, filled in.
+2. Type the question and press Enter. A side chat opens in a box beside the main text, filled in. "What Claude gets to
+   read" says how much goes along, from just the selection to the whole chat, and outlines it on the page.
 3. Press Send there. Pick another model first if you like, e.g. Haiku for a quick definition.
 
-Ask about something else and a second side chat opens next to the first. Up to four show at once: side by side when
-the window is wide enough, else stacked. The main chat moves aside.
+Ask about something else and a second box opens with it. Up to four show at once: in two columns when the window is
+wide enough, else stacked. The main text moves to the left.
 
-- **The row on top**: every side chat of this conversation. The shaded ones are on show; click another to open it.
-- **Source**: jumps to the lines a side chat is about. The numbers in the main chat do the reverse.
+- **The row on top**: every side chat of this conversation. The framed ones are on show. Click one to open it, or to
+  close the one in use.
+- **Numbers in the main chat**: click one to open its side chat, again to close it.
+- **Bell**: an answer came in while you were elsewhere, e.g. in another box. Three dots: still answering. It goes away
+  once you look.
+- **Source**: jumps to the lines a side chat is about.
 - **... menu**: copy a selected line into the main chat, add context from another side chat, show only this one, move it
-  to its own window, or put it away as understood.
-- **Lines between them**: drag to resize, double-click to even out. The left edge sets the width of the whole part.
+  to its own window, put it away as understood, or remove it.
+- **Space between them**: drag to resize, double-click to even out. The left edge sets the width of the whole part;
+  double-click it to fill the free space again. Sizes are remembered.
 - **Stack / side by side**: the button in the row on top, when both fit.
 - **List**: all side chats, also those of other conversations, with search. Arrows move, Enter opens, J goes to the
-  source, U marks it understood, Del twice removes it (the chat itself stays on claude.ai).
+  source, U marks it understood, Del removes it and Undo or Ctrl+Z brings it back (the chat itself stays on claude.ai).
 
 | Key | Does |
 |---|---|
@@ -64,6 +70,9 @@ If claude.ai ever refuses to load inside a frame, side chats open in small windo
 - Side chats show up in Claude's own Recents.
 - The side chats on show stay loaded, and at least three; an older one loads again when you open it.
 - A passage that changed, or that appears twice, is reported and not jumped to.
+- "The whole chat so far" takes up to about 40,000 characters, the newest first. In a long chat it scrolls through once
+  to read what claude.ai keeps off the page, and says so if it did not get everything.
+- A side chat in a window of its own cannot show the bell.
 - An unsent question is stored and taken out of the box when its side chat is put away, because claude.ai would show
   it in your next new chat. Text of your own is never taken out.
 
