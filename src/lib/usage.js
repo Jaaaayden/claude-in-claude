@@ -3,7 +3,7 @@
 //   node.usage = {
 //     v: 1,
 //     created: 1766800000000,    ms, when the side chat was made
-//     mode: 'sections',          what went along: 'passages' | 'sections' | 'answer'
+//     mode: 'sections',          what went along: 'passages' | 'sections' | 'answer' | 'chat'
 //     seedChars: 1840,           characters of the first text put in its message box,
 //                                null for a chat already sent before version 0.2
 //     addedChars: 0,             characters of passages and links added to it later

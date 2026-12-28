@@ -61,3 +61,25 @@ test('links and takeaways are labelled with their side chat', () => {
   assert.equal(buildLink({ ...chat, answer: 'Because' }), 'For context, the latest answer in my side chat "Geometry" (Why pi?):\n\n> Because');
   assert.equal(buildTakeaway('Geometry', 'pi'), 'From my side chat "Geometry":\n\n> pi');
 });
+
+const { cutChat, choices } = require('../../src/lib/seed.js');
+
+test('only amounts of context that differ are offered', () => {
+  // A reply without headings, so its section is all of it.
+  assert.deepEqual(choices({ passages: 75, sections: 316, answer: 317, chat: 2100 }), { modes: ['passages', 'answer', 'chat'], first: 'answer' });
+  assert.deepEqual(choices({ passages: 40, sections: 120, answer: 900, chat: 905 }), { modes: ['passages', 'sections', 'answer'], first: 'sections' });
+  assert.deepEqual(choices({ passages: 60, sections: 62, answer: 64 }), { modes: ['passages'], first: 'passages' });
+  assert.equal(choices({ passages: 60, sections: 5000, answer: 9000 }).first, 'passages', 'a huge one is not the default');
+});
+
+test('a whole chat goes along up to a size, and says what is left out', () => {
+  const list = ['a', 'b', 'c', 'd', 'e'].map((x, i) => ({ role: i % 2 ? 'assistant' : 'user', text: x.repeat(10) }));
+  assert.deepEqual(cutChat({ list, all: true }), { list: list.map((m) => ({ ...m, gap: false })), all: true });
+  const cut = cutChat({ list, all: true }, ['b'.repeat(10)], 30);
+  assert.deepEqual(cut.list.map((m) => [m.text[0], m.gap]), [['b', false], ['d', true], ['e', false]]);
+  assert.equal(cut.all, false);
+  const seed = (chat) => buildSeed({ question: 'q', passages: [{ text: 'x', path: [] }], mode: 'chat', chat });
+  assert.match(seed(cut), /\n3 messages of that chat, for context \(the rest is left out\):\n\n\*\*Claude:\*\* b+\n\n---\n\n\[\.\.\.\]\n\n\*\*Claude:\*\* d+/);
+  assert.match(seed(cutChat({ list, all: true })), /\nThat whole chat so far, for context:\n\n\*\*Me:\*\* a+/);
+  assert.match(seed(cutChat({ list, all: false })), /\n5 messages of that chat/, 'what was not seen is not claimed');
+});

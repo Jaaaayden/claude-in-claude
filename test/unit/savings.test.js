@@ -108,3 +108,9 @@ test('writes amounts so they can be read at a glance', () => {
   assert.deepEqual([1.239, 0.042, 0.0052, 0.0001, 0].map(S.money), ['$1.24', '4.2\u00a2', '0.5\u00a2', 'under 0.1\u00a2', '0\u00a2']);
   assert.deepEqual([840, 12400, 3140000, 999600].map(S.short), ['840', '12K', '3.1M', '1M']);
 });
+
+test('a side chat that took the whole main chat along did not spare reading it', () => {
+  let m = S.record(S.emptyMeter(), { node: root, root, seen: { model: 'Opus 5.6', turns: [turn('a', 1000, 29000)] }, at: 1 });
+  m = S.record(m, { node: side('s'), root, seen: { model: 'Opus 5.6', turns: [turn('b', 30050, 500)] }, at: 2 });
+  assert.ok(S.savings(m).shorter < 0, 'read anew, where the main chat would have been cached');
+});

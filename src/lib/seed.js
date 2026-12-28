@@ -6,7 +6,8 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RH = Object.assign(root.RH || {}, api);
 })(globalThis, function (read) {
-  const MODES = ['passages', 'sections', 'answer'];
+  const MODES = ['passages', 'sections', 'answer', 'chat'];
+  const MOST = 40000; // characters of a whole chat that go along: about 15,000 tokens
 
   // Drops repeats, and texts already inside a longer one.
   function distinct(items) {
@@ -21,7 +22,8 @@
 
   // passages: [{ text, path: [headings], section, answer, chat }]
   // from: the chat's name. When passages come from several chats, each names its own (`chat`).
-  function buildSeed({ subject, question, passages, mode, from }) {
+  // chat: for the mode 'chat', what cutChat returns.
+  function buildSeed({ subject, question, passages, mode, from, chat }) {
     const q = (question || '').trim() || 'Please explain this.';
     const one = passages.length === 1;
     const lines = [(subject ? subject.trim() + ': ' : '') + q];
@@ -40,6 +42,11 @@
         lines.push(parts.map((p) => p.text).join('\n\n---\n\n'));
       }
     }
+    if (mode === 'chat' && chat && chat.list.length) {
+      const n = chat.list.length;
+      lines.push(chat.all ? 'That whole chat so far, for context:' : (n === 1 ? 'One message' : n + ' messages') + ' of that chat, for context (the rest is left out):');
+      lines.push(chat.list.map((m) => (m.gap ? '[...]\n\n' : '') + (m.role === 'user' ? '**Me:** ' : '**Claude:** ') + m.text).join('\n\n---\n\n'));
+    }
     if (mode === 'answer') {
       const parts = distinct(passages.map((p) => ({ text: p.answer })));
       if (parts.length) {
@@ -48,6 +55,41 @@
       }
     }
     return lines.join('\n\n').trim();
+  }
+
+  // What of a chat goes along: the messages that hold the passages, then the newest ones that still fit.
+  // list: [{ role, text }] in order. all: is that the whole chat? near: texts of the messages asked about.
+  // Returns { list, all }, where `gap` marks a message with something left out before it.
+  function cutChat({ list, all }, near = [], most = MOST) {
+    const take = new Set();
+    let size = 0;
+    const add = (i) => {
+      if (take.has(i)) return true;
+      if (size && size + list[i].text.length > most) return false;
+      size += list[i].text.length;
+      take.add(i);
+      return true;
+    };
+    list.forEach((m, i) => near.includes(m.text) && add(i));
+    for (let i = list.length - 1; i >= 0 && add(i); i--);
+    const kept = [...take].sort((a, b) => a - b);
+    return { list: kept.map((i, k) => ({ ...list[i], gap: k > 0 && kept[k - 1] !== i - 1 })), all: all && kept.length === list.length };
+  }
+
+  // Which amounts of context are worth offering. sizes: { mode: words }, in the order of MODES. Two that
+  // are nearly the same are one choice, by the name that says best what it is: the selection, else the
+  // whole reply.
+  function choices(sizes) {
+    const same = (a, b) => b - a < Math.max(12, b * 0.12);
+    const out = [];
+    for (const m of MODES) {
+      if (!(m in sizes)) continue;
+      const last = out[out.length - 1];
+      if (!last || !same(sizes[last], sizes[m])) out.push(m);
+      else if (last === 'sections' && m === 'answer') out[out.length - 1] = m;
+    }
+    const first = ['sections', 'answer'].find((m) => out.includes(m));
+    return { modes: out, first: first && sizes[first] <= 1500 ? first : 'passages' };
   }
 
   // Passages added to a side chat that is already open.
@@ -85,5 +127,5 @@
     return hit / want.size >= 0.3;
   }
 
-  return { SEED_MODES: MODES, buildSeed, buildAddition, buildLink, buildTakeaway, wordCount: words, looksLikeSeed };
+  return { SEED_MODES: MODES, SEED_MOST: MOST, cutChat, choices, buildSeed, buildAddition, buildLink, buildTakeaway, wordCount: words, looksLikeSeed };
 });
