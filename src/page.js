@@ -77,6 +77,11 @@
     return last ? textIn(last.el) : '';
   };
 
+  const lastAsked = () => {
+    const last = messages().filter((m) => m.role === 'user').pop();
+    return last ? textIn(last.el, 'user') : '';
+  };
+
   const column = () => matches('column')[0] || null;
 
   // Our rules for the page itself: a stylesheet object, so no element is added and none is marked.
@@ -274,8 +279,9 @@ body > * { max-width: 100% !important; }` : '');
     if (!now.length) return known;
     const s = scrollerOf(now[0].el);
     const view = s === document.scrollingElement ? 0 : s.getBoundingClientRect().top;
-    const top = now[0].el.getBoundingClientRect().top - view + s.scrollTop < 260 && s.scrollTop < 2;
-    const end = s.scrollHeight - (now[now.length - 1].el.getBoundingClientRect().bottom - view + s.scrollTop) < s.clientHeight && s.scrollTop + s.clientHeight > s.scrollHeight - 2;
+    const draws = !document.hidden; // else it may have scrolled without drawing what is there
+    const top = draws && now[0].el.getBoundingClientRect().top - view + s.scrollTop < 260 && s.scrollTop < 2;
+    const end = draws && s.scrollHeight - (now[now.length - 1].el.getBoundingClientRect().bottom - view + s.scrollTop) < s.clientHeight && s.scrollTop + s.clientHeight > s.scrollHeight - 2;
     const list = now.map(({ el, role }) => {
       const n = el.textContent.length;
       const old = texts.get(el);
@@ -327,23 +333,39 @@ body > * { max-width: 100% !important; }` : '');
     return chatSoFar();
   }
 
-  // The newest answer. In a long chat that is scrolled up it is not on the page: then it goes to the end for
-  // a moment, and back.
+  // Resolves with true once the page has drawn itself again. A window that is minimized or covered does not
+  // draw: then false, after a second.
+  const drawn = () => new Promise((done) => {
+    const id = setTimeout(done, 1000, false);
+    requestAnimationFrame(() => requestAnimationFrame(() => (clearTimeout(id), done(true))));
+  });
+
+  // The newest answer, and what was asked for it. In a long chat that is scrolled up they are not on the page:
+  // then it goes to the end for a moment, and back. unseen: the page could not draw them, so the newest one
+  // is not known.
   async function latest() {
     const first = messages()[0];
-    if (!first) return { answer: '' };
+    if (!first) return { answer: '', asked: '' };
     search++; // no jump at the same time
     const s = scrollerOf(first.el);
     const home = s.scrollTop;
     const low = () => s.scrollHeight - s.clientHeight;
     const away = low() - home > 2;
-    for (let i = 0; away && i < 15 && (i < 2 || low() - s.scrollTop > 2); i++) {
+    let unseen = false;
+    for (let i = 0; away && !unseen && i < 15 && (i < 2 || low() - s.scrollTop > 2); i++) {
       s.scrollTop = low();
       await sleep(80);
+      unseen = !(await drawn());
     }
-    const answer = lastAnswer();
+    const list = messages();
+    const last = list[list.length - 1];
+    if (!away && document.hidden) {
+      const top = s === document.scrollingElement ? 0 : s.getBoundingClientRect().top;
+      unseen = s.scrollHeight - (last.el.getBoundingClientRect().bottom - top + s.scrollTop) > 240;
+    }
+    const out = unseen ? { answer: '', asked: '', unseen } : { answer: lastAnswer(), asked: lastAsked() };
     if (away) s.scrollTop = home;
-    return { answer };
+    return out;
   }
 
   function paint(name, ranges) {
@@ -464,7 +486,7 @@ body > * { max-width: 100% !important; }` : '');
   function put(box, text) {
     // The editor treats a change made only of line breaks as the Enter key, which would send.
     if (!/\S/.test(text)) return;
-    box.focus();
+    byUs(() => box.focus());
     if (box.localName === 'textarea') {
       box.setSelectionRange(box.value.length, box.value.length);
     } else {
@@ -472,8 +494,23 @@ body > * { max-width: 100% !important; }` : '');
       getSelection().collapseToEnd();
     }
     // One call for the whole text: it stays editable text, where a paste may become an attachment.
-    document.execCommand('insertText', false, text);
+    byUs(() => document.execCommand('insertText', false, text));
   }
+
+  // When the person last changed something in the message box: by keys, paste, drop or dictation.
+  let typedAt = 0;
+  let mine_ = false; // the change is one of ours
+  function byUs(change) {
+    mine_ = true;
+    try {
+      change();
+    } finally {
+      mine_ = false;
+    }
+  }
+  addEventListener('beforeinput', (e) => {
+    if (e.isTrusted && !mine_ && messageBox()?.contains(e.target)) typedAt = Date.now();
+  }, true);
 
   // A long text leaves the box scrolled to its end. Show the question instead.
   function toTop(box) {
@@ -497,36 +534,52 @@ body > * { max-width: 100% !important; }` : '');
       for (let n; (n = walk.nextNode()); ) nodes.push(n);
       const hit = RH.findStray(nodes.map((n) => n.nodeValue), text);
       if (!hit) continue;
-      box.focus();
+      byUs(() => box.focus());
       if (hit.whole) getSelection().selectAllChildren(box);
       else getSelection().setBaseAndExtent(nodes[hit.from[0]], hit.from[1], nodes[hit.to[0]], hit.to[1]);
-      document.execCommand('delete');
+      byUs(() => document.execCommand('delete'));
       took = true;
     }
     return took;
   }
 
   // Puts the text in the box after any draft. once: skip it if it is there already, e.g. after a reload.
-  // Returns 'filled', 'after-draft', 'no-box' or 'refused'.
-  async function fill(text, { once = false, stale = [] } = {}) {
-    const done = new AbortController();
-    try {
-      return await tryFill(text, once, stale, done);
-    } finally {
-      done.abort();
-    }
+  // meant(): is this still the chat the text is for? Asked again right before anything is written.
+  // after(): runs right after it was written, before another key can arrive: writing takes the focus.
+  // since: when the person asked for it. If they have typed in the box after that, nothing is written: it
+  // would land in the middle of their sentence. single: not if the box holds this text already.
+  // Returns 'filled', 'after-draft', 'there', 'typing', 'moved', 'no-box' or 'refused'.
+  let line = Promise.resolve(); // one at a time
+  function fill(text, { once = false, stale = [], meant = () => true, since = Date.now(), single = false, after = () => {} } = {}) {
+    const run = line.then(async () => {
+      const done = new AbortController();
+      try {
+        return await tryFill(text, { once, stale, meant, since, single, after }, done);
+      } finally {
+        done.abort();
+      }
+    });
+    line = run.catch(() => {});
+    return run;
   }
 
-  async function tryFill(text, once, stale, done) {
+  async function tryFill(text, { once, stale, meant, since, single, after }, done) {
     const start = location.href;
     const all = letters(text);
-    const box = await waitFor(messageBox, 15000);
+    const box = await waitFor(() => !meant() || messageBox(), 15000);
+    if (!meant()) return 'moved';
     if (!box) return 'no-box';
-    if (once) await sleep(300); // let the page finish starting up
-    if (stale.length) takeOut(stale);
+    if (once) {
+      await sleep(300); // let the page finish starting up
+      // A question is meant for this new chat, so it waits for a pause.
+      await waitFor(() => !meant() || Date.now() - typedAt > 1200, 60000);
+      if (!meant()) return 'moved';
+    }
+    if (stale.length && takeOut(stale)) after();
     const mine = () => matches('userMessage').length;
     const sentBefore = mine();
     const at = letters(boxText(messageBox() || box)).length;
+    if (single && letters(boxText(messageBox() || box)).includes(all)) return 'there';
     const has = () => {
       const now = messageBox();
       if (!now) return false;
@@ -544,9 +597,12 @@ body > * { max-width: 100% !important; }` : '');
       if (i && (theirs || location.href !== start || mine() > sentBefore)) return 'filled';
       if (!has()) {
         const b = messageBox();
+        if (!meant()) return 'moved';
+        if (!once && typedAt > since) return 'typing';
         if (b) {
           draft = !!boxText(b).trim();
           put(b, (draft ? '\n\n' : '') + text);
+          after();
         }
       }
       // The page may redraw the box while loading and lose the text. Watch it for a moment.
@@ -589,7 +645,7 @@ body > * { max-width: 100% !important; }` : '');
     });
 
   RH.page = {
-    messageBox, composer, boxArea, regions, note, chatSoFar, readChat, shown, viewArea, isDark, chatTitle, rawTitle, modelName, answering, lastAnswer, latest, textIn, unsent, sameText, takeOut, column, style, giveRoom,
+    messageBox, composer, boxArea, regions, note, chatSoFar, readChat, shown, viewArea, isDark, chatTitle, rawTitle, modelName, answering, lastAnswer, lastAsked, latest, textIn, unsent, typedAt: () => typedAt, mine: () => mine_, sameText, takeOut, column, style, giveRoom,
     messages, selected, selectionRect: () => (getSelection().isCollapsed ? null : getSelection().getRangeAt(0).getBoundingClientRect()), clearSelection: () => getSelection().removeAllRanges(), locate, refreshed, paint, goTo, fill, showSend, copy, check, waitFor, sleep,
   };
 })();

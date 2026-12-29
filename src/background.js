@@ -84,6 +84,18 @@ async function showing(s, id) {
   }
 }
 
+// Does that tab show chat `id`? It answers only once it knows, so a tab on its way to another chat is not
+// taken for the old one.
+async function isThere(tab, id) {
+  for (const end = Date.now() + 6000; ; await new Promise((r) => setTimeout(r, 300))) {
+    try {
+      return !!(await tell(tab, { op: 'are-you', id })).yes;
+    } catch {
+      if (Date.now() > end) return false; // still loading, or gone
+    }
+  }
+}
+
 async function bringForward(at) {
   await chrome.tabs.update(at.tab, { active: true });
   await chrome.windows.update(at.window, { focused: true });
@@ -154,12 +166,12 @@ const ops = {
     else if (!m.framed) bind(s, null, sender.tab);
   },
 
-  // Small facts: { model } | { seed } | { understood } | { plain }
+  // Small facts: { model } | { seed } | { understood } | { plain } | { sum }, null to drop one
   async note(s, m) {
     const node = s.tree.nodes[m.id];
     if (!node) return;
     if (m.model) s.tree = RH.editNode(s.tree, m.id, { usage: RH.withModel(node.usage || RH.newUsage({ at: node.at, mode: node.mode }), m.model) });
-    for (const f of ['seed', 'understood', 'plain']) if (f in m) s.tree = RH.editNode(s.tree, m.id, { [f]: m[f] });
+    for (const f of ['seed', 'understood', 'plain', 'sum']) if (f in m) s.tree = RH.editNode(s.tree, m.id, { [f]: m[f] === null ? undefined : m[f] });
   },
 
   // Passages or a link went into a side chat's message box. text: what was put there.
@@ -219,17 +231,23 @@ const ops = {
     } else await chrome.tabs.update(sender.tab.id, { url });
   },
 
-  // Hands a message to the tab that shows chat `to`, and brings it forward.
+  // Hands a message to the tab that shows chat `to`, and brings it forward. { there: false } if none does.
+  // `after` runs when this operation is over: that tab may have to say hello first, which waits in the queue.
   async relay(s, m) {
-    if (!(await showing(s, m.to))) throw new Error('Open \u201c' + ((s.tree.nodes[m.to] || {}).subject || 'that chat') + '\u201d first, then try again');
-    await tell(s.tabs[m.to].tab, m.message);
-    await bringForward(s.tabs[m.to]);
+    const at = s.tabs[m.to];
+    if (!at) return { there: false };
+    return { after: async () => {
+      if (!(await isThere(at.tab, m.to))) return { there: false };
+      await bringForward(at).catch(() => {});
+      return { there: true, done: (await tell(at.tab, { ...m.message, to: m.to })).ok };
+    } };
   },
 
   // What is selected in a side chat's own window, and its newest answer.
   async peek(s, m) {
-    if (!(await showing(s, m.id))) throw new Error('Open \u201c' + ((s.tree.nodes[m.id] || {}).subject || 'that chat') + '\u201d first, then try again');
-    return tell(s.tabs[m.id].tab, { op: 'peek', whole: !!m.whole });
+    const at = s.tabs[m.id];
+    if (!at) return { there: false };
+    return { after: async () => ((await isThere(at.tab, m.id)) ? { there: true, ...(await tell(at.tab, { op: 'peek', whole: !!m.whole })) } : { there: false }) };
   },
 
   // Sizes of the turns in a chat, for the savings estimate. Kept apart from the map: a side chat that is
@@ -295,7 +313,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (now[0] !== before[0]) await save(s);
     else if (now[1] !== before[1]) await chrome.storage.session.set({ todo: s.todo, panels: s.panels });
     return out || {};
-  }).then(
+  }).then((out) => (out.after ? out.after() : out)).then(
     (out) => reply({ ok: true, ...out }),
     (e) => reply({ ok: false, error: e.message })
   );

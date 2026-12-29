@@ -35,7 +35,7 @@ const presetPlain = async (text, subject, question) => {
   await ui(main, 'textarea').fill(question);
   await ui(main, 'input#s').fill(subject);
   await ui(main, 'textarea').press('Enter');
-  await toast(main, 'could not be opened, so this is a normal chat');
+  await toast(main, 'could not be opened, so \u201c' + subject + '\u201d is a normal chat');
   return side(main, question);
 };
 async function openCard() {
@@ -170,7 +170,7 @@ test('a side chat that is not sent yet moves to its own window: the project ther
   win = await pop();
   await win.waitForURL('https://claude.ai/new', { timeout: 20000 });
   await waitBox(win, 'Solved: Why?');
-  await toast(win, 'so this is a normal chat');
+  await toast(win, 'so \u201cSolved\u201d is a normal chat');
   await win.close();
   me.sentNothingElse();
 });

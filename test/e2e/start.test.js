@@ -171,6 +171,7 @@ test('if claude.ai refuses to load in a frame, the side chat opens in a window',
   await select(main, 'So every angle', 'a right angle.');
   await main.locator('body').press('Alt+w');
   await waitBox(win, 'Here is another passage to consider');
+  await toast(win, 'added to'); // and it is on the map
   await win.keyboard.press('Alt+s');
   await toast(main, 'Place 1 of 2');
   assert.deepEqual(await tabs(main), ['1 Algebra *']);

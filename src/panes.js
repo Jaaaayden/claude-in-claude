@@ -249,7 +249,7 @@
       const el = h('div', { class: 'menu', role: 'menu', 'aria-label': called }, groups.flatMap((items, i) => [
         i ? h('hr') : null,
         ...items.filter(Boolean).map(([name, label, key, go, title, small]) =>
-          h('button', { role: 'menuitem', 'data-do': name, title: title || '', onclick: () => (closeMenu(), go()) }, h('span', {}, label, small ? h('small', {}, small) : ''), key ? h('kbd', {}, key) : '')),
+          h('button', { role: 'menuitem', 'data-do': name, title: title || '', onclick: () => (closeMenu(true), go()) }, h('span', {}, label, small ? h('small', {}, small) : ''), key ? h('kbd', {}, key) : '')),
       ]), hint ? h('p', { class: 'hint' }, hint) : null);
       // In the stage, not in the box: a low box would cut it off.
       const at = pane(id).el;
@@ -298,7 +298,7 @@
           state === 'new' ? h('span', { class: 'bell', role: 'img', 'aria-label': 'Answer ready', title: 'Answer ready' }, icon('bell')) : '',
           h('button', {
             class: 'tool wide use' + (s.sums.get(id)?.ready ? ' hot' : ''), 'data-key': id + 'use', 'data-do': 'use', 'aria-haspopup': 'menu', 'aria-expanded': String(!!menu && menu.id === id && menu.what === 'use'),
-            title: tip(s.sums.get(id)?.ready ? 'Puts the summary into the main chat\u2019s message box' : 'Puts what you selected here into the main chat\u2019s message box, or the last answer', s.keys.back), onclick: () => act.use(id),
+            title: tip(s.sums.get(id)?.ready ? 'Puts the summary into the main chat\u2019s message box' : 'Puts what you selected here into the main chat\u2019s message box, or the last answer', s.keys.back), onclick: (e) => e.detail < 2 && act.use(id), // a double click is one click
           }, s.sums.get(id)?.ready ? 'Use the summary' : 'Use in main chat'),
           h('button', { class: 'tool wide', 'data-key': id + 'source', 'data-do': 'source', title: tip('Go to the lines this is about', s.keys.source), 'aria-label': 'Source', onclick: () => act.toSource(id) }, icon('source'), h('span', {}, 'Source')),
           h('button', {

@@ -1,0 +1,287 @@
+{
+ "storage": {
+  "boxWidth": 360,
+  "meter": {
+   "main": {
+    "n1": {
+     "model": "Opus 5.6 High",
+     "turns": {
+      "2euikldmd1t": [
+       1174,
+       1798578720553,
+       0,
+       "Opus 5.6 High"
+      ]
+     }
+    }
+   },
+   "side": [
+    {
+     "a": 313,
+     "added": 0,
+     "at": 1798578724358,
+     "before": 0,
+     "ctx": 1174,
+     "id": "n2",
+     "k": "29k18brciiz",
+     "main": "Opus 5.6 High",
+     "model": "Opus 5.6 High",
+     "q": 619,
+     "quoted": 599,
+     "root": "n1"
+    },
+    {
+     "a": 105,
+     "added": 0,
+     "at": 1798578728633,
+     "before": 0,
+     "ctx": 1174,
+     "id": "n3",
+     "k": "1zi4p11kl1i",
+     "main": "Opus 5.6 High",
+     "model": "Opus 5.6 High",
+     "q": 468,
+     "quoted": 459,
+     "root": "n1"
+    },
+    {
+     "a": 313,
+     "added": 0,
+     "at": 1798578733144,
+     "before": 0,
+     "ctx": 1174,
+     "id": "n4",
+     "k": "blpu76u4tk",
+     "main": "Opus 5.6 High",
+     "model": "Opus 5.6 High",
+     "q": 117,
+     "quoted": 102,
+     "root": "n1"
+    }
+   ],
+   "v": 1
+  },
+  "rev": 1798578734361.1008,
+  "tray:/chat/aaaa1111-study-guide": [
+   {
+    "anchor": {
+     "prefix": "rcle is half the central angle on the same arc. ",
+     "quote": "So every angle inscribed in a semicircle is a right angle.",
+     "suffix": " The area of a circle is $\\pi r^2$. Calculus The"
+    },
+    "answer": "Here is a study guide in three parts. Work through one part at a time.\n\n## Algebra\n\nA quadratic has the form $ax^2 + bx + c = 0$ with $a \\neq 0$.\n\n- Factor when the roots are whole numbers, e.g. $x^2 + 5x + 6 = (x+2)(x+3)$.\n- Otherwise complete the square: add $\\left(\\frac{b}{2a}\\right)^2$ to both sides.\n- The discriminant $b^2 - 4ac$ tells you how many real roots there are.\n\nEvery quadratic is solved by the quadratic formula:\n\n$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$\n\n## Geometry\n\nIn a right triangle with legs $a$, $b$ and hypotenuse $c$:\n\n$$a^2 + b^2 = c^2$$\n\n1. An angle inscribed in a circle is half the central angle on the same arc.\n2. So every angle inscribed in a semicircle is a right angle.\n3. The area of a circle is $\\pi r^2$.\n\n## Calculus\n\nThe derivative is the limit of the slope of a secant line:\n\n$$f'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}$$\n\nThe chain rule says $(f \\circ g)'(x) = f'(g(x))\\, g'(x)$. Work from the outside in.\n\n| Function | Derivative |\n| --- | --- |\n| $x^n$ | $n x^{n-1}$ |\n| $\\sin x$ | $\\cos x$ |\n\n```python\ndef slope(f, x, h=1e-6):\n    return (f(x + h) - f(x)) / h\n```",
+    "chat": "Math study guide",
+    "in": "n1",
+    "path": [
+     "Geometry"
+    ],
+    "role": "assistant",
+    "scroll": 0,
+    "section": "## Geometry\n\nIn a right triangle with legs $a$, $b$ and hypotenuse $c$:\n\n$$a^2 + b^2 = c^2$$\n\n1. An angle inscribed in a circle is half the central angle on the same arc.\n2. So every angle inscribed in a semicircle is a right angle.\n3. The area of a circle is $\\pi r^2$.",
+    "text": "So every angle inscribed in a semicircle is a right angle."
+   }
+  ],
+  "tree": {
+   "next": 6,
+   "nodes": {
+    "n1": {
+     "at": 1798578720514,
+     "id": "n1",
+     "parent": null,
+     "passages": [],
+     "question": "",
+     "subject": "Math study guide",
+     "understood": false,
+     "url": "https://claude.ai/chat/aaaa1111-study-guide"
+    },
+    "n2": {
+     "at": 1798578720514,
+     "id": "n2",
+     "mode": "sections",
+     "parent": "n1",
+     "passages": [
+      {
+       "anchor": {
+        "prefix": "hole numbers, e.g. $x^2 + 5x + 6 = (x+2)(x+3)$. ",
+        "quote": "Otherwise complete the square: add $\\left(\\frac{b}{2a}\\right)^2$ to both sides.",
+        "suffix": " The discriminant $b^2 - 4ac$ tells you how many"
+       },
+       "in": "n1",
+       "path": [
+        "Algebra"
+       ],
+       "role": "assistant",
+       "scroll": 0,
+       "text": "Otherwise complete the square: add $\\left(\\frac{b}{2a}\\right)^2$ to both sides."
+      }
+     ],
+     "question": "Why add that square?",
+     "subject": "Algebra",
+     "understood": false,
+     "url": "https://claude.ai/chat/bbbb0001-side-question",
+     "usage": {
+      "addedChars": 0,
+      "created": 1798578720514,
+      "mainModel": "Opus 5.6 High",
+      "mode": "sections",
+      "model": "Opus 5.6 High",
+      "modelAt": 1798578720602,
+      "seedChars": 627,
+      "v": 1
+     }
+    },
+    "n3": {
+     "at": 1798578724776,
+     "id": "n3",
+     "mode": "answer",
+     "parent": "n2",
+     "passages": [
+      {
+       "anchor": {
+        "prefix": "c = 0$ and divide by $a$. Completing the square ",
+        "quote": "Add the square of half",
+        "suffix": " the middle coefficient to both sides. The left "
+       },
+       "in": "n2",
+       "path": [
+        "Completing the square"
+       ],
+       "role": "assistant",
+       "scroll": 0.9303904923599321,
+       "text": "Add the square of half"
+      }
+     ],
+     "question": "Why half?",
+     "subject": "Half",
+     "understood": false,
+     "url": "https://claude.ai/chat/bbbb0002-side-question",
+     "usage": {
+      "addedChars": 0,
+      "created": 1798578724776,
+      "mainModel": "Opus 5.6 High",
+      "mode": "answer",
+      "model": "Opus 5.6 High",
+      "modelAt": 1798578724860,
+      "seedChars": 477,
+      "v": 1
+     }
+    },
+    "n4": {
+     "at": 1798578729277,
+     "id": "n4",
+     "mode": "passages",
+     "parent": "n1",
+     "passages": [
+      {
+       "anchor": {
+        "prefix": "dd $\\left(\\frac{b}{2a}\\right)^2$ to both sides. ",
+        "quote": "The discriminant",
+        "suffix": " $b^2 - 4ac$ tells you how many real roots there"
+       },
+       "in": "n1",
+       "path": [
+        "Algebra"
+       ],
+       "role": "assistant",
+       "scroll": 0,
+       "text": "The discriminant"
+      }
+     ],
+     "question": "What is it for?",
+     "subject": "Discriminant",
+     "understood": true,
+     "url": "https://claude.ai/chat/bbbb0003-side-question",
+     "usage": {
+      "addedChars": 0,
+      "created": 1798578729277,
+      "mainModel": "Opus 5.6 High",
+      "mode": "passages",
+      "model": "Opus 5.6 High",
+      "modelAt": 1798578729392,
+      "seedChars": 119,
+      "v": 1
+     }
+    },
+    "n5": {
+     "at": 1798578734254,
+     "id": "n5",
+     "mode": "sections",
+     "parent": "n1",
+     "passages": [
+      {
+       "anchor": {
+        "prefix": "a$, $b$ and hypotenuse $c$: $$a^2 + b^2 = c^2$$ ",
+        "quote": "An angle inscribed",
+        "suffix": " in a circle is half the central angle on the sa"
+       },
+       "in": "n1",
+       "path": [
+        "Geometry"
+       ],
+       "role": "assistant",
+       "scroll": 0,
+       "text": "An angle inscribed"
+      }
+     ],
+     "question": "Show me with a drawing",
+     "seed": "Not sent: Show me with a drawing\n\nThis is about a passage of another chat, \"Math study guide\":\n\nGeometry\n> An angle inscribed\n\nThe section it comes from, for context:\n\n## Geometry\n\nIn a right triangle with legs $a$, $b$ and hypotenuse $c$:\n\n$$a^2 + b^2 = c^2$$\n\n1. An angle inscribed in a circle is half the central angle on the same arc.\n2. So every angle inscribed in a semicircle is a right angle.\n3. The area of a circle is $\\pi r^2$.",
+     "subject": "Not sent",
+     "understood": false,
+     "url": null,
+     "usage": {
+      "addedChars": 0,
+      "created": 1798578734254,
+      "mainModel": "Opus 5.6 High",
+      "mode": "sections",
+      "model": "Opus 5.6 High",
+      "modelAt": 1798578734360,
+      "seedChars": 438,
+      "v": 1
+     }
+    }
+   },
+   "v": 2
+  }
+ },
+ "chats": {
+  "bbbb0001-side-question": {
+   "title": "Algebra: Why add that square?",
+   "messages": [
+    {
+     "role": "user",
+     "html": "<p>Algebra: Why add that square?\n\nThis is about a passage of another chat, \"Math study guide\":\n\nAlgebra\n> Otherwise complete the square: add $\\left(\\frac{b}{2a}\\right)^2$ to both sides.\n\nThe section it comes from, for context:\n\n## Algebra\n\nA quadratic has the form $ax^2 + bx + c = 0$ with $a \\neq 0$.\n\n- Factor when the roots are whole numbers, e.g. $x^2 + 5x + 6 = (x+2)(x+3)$.\n- Otherwise complete the square: add $\\left(\\frac{b}{2a}\\right)^2$ to both sides.\n- The discriminant $b^2 - 4ac$ tells you how many real roots there are.\n\nEvery quadratic is solved by the quadratic formula:\n\n$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$</p>"
+    },
+    {
+     "role": "assistant",
+     "html": "<h3>Where the formula comes from</h3><p>Start from <span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><mi>a</mi><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mi>b</mi><mi>x</mi><mo>+</mo><mi>c</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding=\"application/x-tex\">ax^2 + bx + c = 0</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.8974em;vertical-align:-0.0833em;\"></span><span class=\"mord mathnormal\">a</span><span class=\"mord\"><span class=\"mord mathnormal\">x</span><span class=\"msupsub\"><span class=\"vlist-t\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.8141em;\"><span style=\"top:-3.063em;margin-right:0.05em;\"><span class=\"pstrut\" style=\"height:2.7em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\">2</span></span></span></span></span></span></span></span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">+</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span></span><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.7778em;vertical-align:-0.0833em;\"></span><span class=\"mord mathnormal\">b</span><span class=\"mord mathnormal\">x</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">+</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span></span><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.4306em;\"></span><span class=\"mord mathnormal\">c</span><span class=\"mspace\" style=\"margin-right:0.2778em;\"></span><span class=\"mrel\">=</span><span class=\"mspace\" style=\"margin-right:0.2778em;\"></span></span><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.6444em;\"></span><span class=\"mord\">0</span></span></span></span> and divide by <span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><mi>a</mi></mrow><annotation encoding=\"application/x-tex\">a</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.4306em;\"></span><span class=\"mord mathnormal\">a</span></span></span></span>.</p><h3>Completing the square</h3><p>Add the square of half the middle coefficient to both sides. The left side becomes a perfect square.</p><span class=\"katex-display\"><span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><semantics><mrow><msup><mrow><mo fence=\"true\">(</mo><mi>x</mi><mo>+</mo><mfrac><mi>b</mi><mrow><mn>2</mn><mi>a</mi></mrow></mfrac><mo fence=\"true\">)</mo></mrow><mn>2</mn></msup><mo>=</mo><mfrac><mrow><msup><mi>b</mi><mn>2</mn></msup><mo>−</mo><mn>4</mn><mi>a</mi><mi>c</mi></mrow><mrow><mn>4</mn><msup><mi>a</mi><mn>2</mn></msup></mrow></mfrac></mrow><annotation encoding=\"application/x-tex\">\\left(x + \\frac{b}{2a}\\right)^2 = \\frac{b^2 - 4ac}{4a^2}</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:2.604em;vertical-align:-0.95em;\"></span><span class=\"minner\"><span class=\"minner\"><span class=\"mopen delimcenter\" style=\"top:0em;\"><span class=\"delimsizing size3\">(</span></span><span class=\"mord mathnormal\">x</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">+</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mord\"><span class=\"mopen nulldelimiter\"></span><span class=\"mfrac\"><span class=\"vlist-t vlist-t2\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:1.3714em;\"><span style=\"top:-2.314em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"mord\"><span class=\"mord\">2</span><span class=\"mord mathnormal\">a</span></span></span><span style=\"top:-3.23em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"frac-line\" style=\"border-bottom-width:0.04em;\"></span></span><span style=\"top:-3.677em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"mord\"><span class=\"mord mathnormal\">b</span></span></span></span><span class=\"vlist-s\">​</span></span><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.686em;\"><span></span></span></span></span></span><span class=\"mclose nulldelimiter\"></span></span><span class=\"mclose delimcenter\" style=\"top:0em;\"><span class=\"delimsizing size3\">)</span></span></span><span class=\"msupsub\"><span class=\"vlist-t\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:1.654em;\"><span style=\"top:-3.9029em;margin-right:0.05em;\"><span class=\"pstrut\" style=\"height:2.7em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\">2</span></span></span></span></span></span></span></span><span class=\"mspace\" style=\"margin-right:0.2778em;\"></span><span class=\"mrel\">=</span><span class=\"mspace\" style=\"margin-right:0.2778em;\"></span></span><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:2.1771em;vertical-align:-0.686em;\"></span><span class=\"mord\"><span class=\"mopen nulldelimiter\"></span><span class=\"mfrac\"><span class=\"vlist-t vlist-t2\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:1.4911em;\"><span style=\"top:-2.314em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"mord\"><span class=\"mord\">4</span><span class=\"mord\"><span class=\"mord mathnormal\">a</span><span class=\"msupsub\"><span class=\"vlist-t\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.7401em;\"><span style=\"top:-2.989em;margin-right:0.05em;\"><span class=\"pstrut\" style=\"height:2.7em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\">2</span></span></span></span></span></span></span></span></span></span><span style=\"top:-3.23em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"frac-line\" style=\"border-bottom-width:0.04em;\"></span></span><span style=\"top:-3.677em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"mord\"><span class=\"mord\"><span class=\"mord mathnormal\">b</span><span class=\"msupsub\"><span class=\"vlist-t\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.8141em;\"><span style=\"top:-3.063em;margin-right:0.05em;\"><span class=\"pstrut\" style=\"height:2.7em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\">2</span></span></span></span></span></span></span></span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">−</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mord\">4</span><span class=\"mord mathnormal\">a</span><span class=\"mord mathnormal\">c</span></span></span></span><span class=\"vlist-s\">​</span></span><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.686em;\"><span></span></span></span></span></span><span class=\"mclose nulldelimiter\"></span></span></span></span></span></span><p>Take square roots, and solve for <span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><mi>x</mi></mrow><annotation encoding=\"application/x-tex\">x</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.4306em;\"></span><span class=\"mord mathnormal\">x</span></span></span></span>.</p>"
+    }
+   ]
+  },
+  "bbbb0002-side-question": {
+   "title": "Half: Why half?",
+   "messages": [
+    {
+     "role": "user",
+     "html": "<p>Half: Why half?\n\nThis is about a passage of another chat, \"Algebra\":\n\nCompleting the square\n> Add the square of half\n\nThe whole answer it comes from, for context:\n\n### Where the formula comes from\n\nStart from $ax^2 + bx + c = 0$ and divide by $a$.\n\n### Completing the square\n\nAdd the square of half the middle coefficient to both sides. The left side becomes a perfect square.\n\n$$\\left(x + \\frac{b}{2a}\\right)^2 = \\frac{b^2 - 4ac}{4a^2}$$\n\nTake square roots, and solve for $x$.</p>"
+    },
+    {
+     "role": "assistant",
+     "html": "<h3>Half of b</h3><p>Expanding <span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><mo stretchy=\"false\">(</mo><mi>x</mi><mo>+</mo><mi>k</mi><msup><mo stretchy=\"false\">)</mo><mn>2</mn></msup></mrow><annotation encoding=\"application/x-tex\">(x + k)^2</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:1em;vertical-align:-0.25em;\"></span><span class=\"mopen\">(</span><span class=\"mord mathnormal\">x</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">+</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span></span><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:1.0641em;vertical-align:-0.25em;\"></span><span class=\"mord mathnormal\" style=\"margin-right:0.0315em;\">k</span><span class=\"mclose\"><span class=\"mclose\">)</span><span class=\"msupsub\"><span class=\"vlist-t\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.8141em;\"><span style=\"top:-3.063em;margin-right:0.05em;\"><span class=\"pstrut\" style=\"height:2.7em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\">2</span></span></span></span></span></span></span></span></span></span></span> gives <span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>2</mn><mi>k</mi><mi>x</mi><mo>+</mo><msup><mi>k</mi><mn>2</mn></msup></mrow><annotation encoding=\"application/x-tex\">x^2 + 2kx + k^2</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.8974em;vertical-align:-0.0833em;\"></span><span class=\"mord\"><span class=\"mord mathnormal\">x</span><span class=\"msupsub\"><span class=\"vlist-t\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.8141em;\"><span style=\"top:-3.063em;margin-right:0.05em;\"><span class=\"pstrut\" style=\"height:2.7em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\">2</span></span></span></span></span></span></span></span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">+</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span></span><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.7778em;vertical-align:-0.0833em;\"></span><span class=\"mord\">2</span><span class=\"mord mathnormal\" style=\"margin-right:0.0315em;\">k</span><span class=\"mord mathnormal\">x</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">+</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span></span><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.8141em;\"></span><span class=\"mord\"><span class=\"mord mathnormal\" style=\"margin-right:0.0315em;\">k</span><span class=\"msupsub\"><span class=\"vlist-t\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.8141em;\"><span style=\"top:-3.063em;margin-right:0.05em;\"><span class=\"pstrut\" style=\"height:2.7em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\">2</span></span></span></span></span></span></span></span></span></span></span>, so <span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><mi>k</mi></mrow><annotation encoding=\"application/x-tex\">k</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.6944em;\"></span><span class=\"mord mathnormal\" style=\"margin-right:0.0315em;\">k</span></span></span></span> must be half the middle coefficient.</p>"
+    }
+   ]
+  },
+  "bbbb0003-side-question": {
+   "title": "Discriminant: What is it for?",
+   "messages": [
+    {
+     "role": "user",
+     "html": "<p>Discriminant: What is it for?\n\nThis is about a passage of another chat, \"Math study guide\":\n\nAlgebra\n> The discriminant</p>"
+    },
+    {
+     "role": "assistant",
+     "html": "<h3>Where the formula comes from</h3><p>Start from <span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><mi>a</mi><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mi>b</mi><mi>x</mi><mo>+</mo><mi>c</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding=\"application/x-tex\">ax^2 + bx + c = 0</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.8974em;vertical-align:-0.0833em;\"></span><span class=\"mord mathnormal\">a</span><span class=\"mord\"><span class=\"mord mathnormal\">x</span><span class=\"msupsub\"><span class=\"vlist-t\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.8141em;\"><span style=\"top:-3.063em;margin-right:0.05em;\"><span class=\"pstrut\" style=\"height:2.7em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\">2</span></span></span></span></span></span></span></span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">+</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span></span><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.7778em;vertical-align:-0.0833em;\"></span><span class=\"mord mathnormal\">b</span><span class=\"mord mathnormal\">x</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">+</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span></span><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.4306em;\"></span><span class=\"mord mathnormal\">c</span><span class=\"mspace\" style=\"margin-right:0.2778em;\"></span><span class=\"mrel\">=</span><span class=\"mspace\" style=\"margin-right:0.2778em;\"></span></span><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.6444em;\"></span><span class=\"mord\">0</span></span></span></span> and divide by <span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><mi>a</mi></mrow><annotation encoding=\"application/x-tex\">a</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.4306em;\"></span><span class=\"mord mathnormal\">a</span></span></span></span>.</p><h3>Completing the square</h3><p>Add the square of half the middle coefficient to both sides. The left side becomes a perfect square.</p><span class=\"katex-display\"><span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><semantics><mrow><msup><mrow><mo fence=\"true\">(</mo><mi>x</mi><mo>+</mo><mfrac><mi>b</mi><mrow><mn>2</mn><mi>a</mi></mrow></mfrac><mo fence=\"true\">)</mo></mrow><mn>2</mn></msup><mo>=</mo><mfrac><mrow><msup><mi>b</mi><mn>2</mn></msup><mo>−</mo><mn>4</mn><mi>a</mi><mi>c</mi></mrow><mrow><mn>4</mn><msup><mi>a</mi><mn>2</mn></msup></mrow></mfrac></mrow><annotation encoding=\"application/x-tex\">\\left(x + \\frac{b}{2a}\\right)^2 = \\frac{b^2 - 4ac}{4a^2}</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:2.604em;vertical-align:-0.95em;\"></span><span class=\"minner\"><span class=\"minner\"><span class=\"mopen delimcenter\" style=\"top:0em;\"><span class=\"delimsizing size3\">(</span></span><span class=\"mord mathnormal\">x</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">+</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mord\"><span class=\"mopen nulldelimiter\"></span><span class=\"mfrac\"><span class=\"vlist-t vlist-t2\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:1.3714em;\"><span style=\"top:-2.314em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"mord\"><span class=\"mord\">2</span><span class=\"mord mathnormal\">a</span></span></span><span style=\"top:-3.23em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"frac-line\" style=\"border-bottom-width:0.04em;\"></span></span><span style=\"top:-3.677em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"mord\"><span class=\"mord mathnormal\">b</span></span></span></span><span class=\"vlist-s\">​</span></span><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.686em;\"><span></span></span></span></span></span><span class=\"mclose nulldelimiter\"></span></span><span class=\"mclose delimcenter\" style=\"top:0em;\"><span class=\"delimsizing size3\">)</span></span></span><span class=\"msupsub\"><span class=\"vlist-t\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:1.654em;\"><span style=\"top:-3.9029em;margin-right:0.05em;\"><span class=\"pstrut\" style=\"height:2.7em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\">2</span></span></span></span></span></span></span></span><span class=\"mspace\" style=\"margin-right:0.2778em;\"></span><span class=\"mrel\">=</span><span class=\"mspace\" style=\"margin-right:0.2778em;\"></span></span><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:2.1771em;vertical-align:-0.686em;\"></span><span class=\"mord\"><span class=\"mopen nulldelimiter\"></span><span class=\"mfrac\"><span class=\"vlist-t vlist-t2\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:1.4911em;\"><span style=\"top:-2.314em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"mord\"><span class=\"mord\">4</span><span class=\"mord\"><span class=\"mord mathnormal\">a</span><span class=\"msupsub\"><span class=\"vlist-t\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.7401em;\"><span style=\"top:-2.989em;margin-right:0.05em;\"><span class=\"pstrut\" style=\"height:2.7em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\">2</span></span></span></span></span></span></span></span></span></span><span style=\"top:-3.23em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"frac-line\" style=\"border-bottom-width:0.04em;\"></span></span><span style=\"top:-3.677em;\"><span class=\"pstrut\" style=\"height:3em;\"></span><span class=\"mord\"><span class=\"mord\"><span class=\"mord mathnormal\">b</span><span class=\"msupsub\"><span class=\"vlist-t\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.8141em;\"><span style=\"top:-3.063em;margin-right:0.05em;\"><span class=\"pstrut\" style=\"height:2.7em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\">2</span></span></span></span></span></span></span></span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">−</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mord\">4</span><span class=\"mord mathnormal\">a</span><span class=\"mord mathnormal\">c</span></span></span></span><span class=\"vlist-s\">​</span></span><span class=\"vlist-r\"><span class=\"vlist\" style=\"height:0.686em;\"><span></span></span></span></span></span><span class=\"mclose nulldelimiter\"></span></span></span></span></span></span><p>Take square roots, and solve for <span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><mi>x</mi></mrow><annotation encoding=\"application/x-tex\">x</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height:0.4306em;\"></span><span class=\"mord mathnormal\">x</span></span></span></span>.</p>"
+    }
+   ]
+  }
+ }
+}

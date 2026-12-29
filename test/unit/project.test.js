@@ -15,6 +15,11 @@ test('only links of claude.ai projects are taken', () => {
   ]) assert.equal(P.projectId(no), null, String(no));
 });
 
+test('an id in capitals is the same project', () => {
+  assert.equal(P.projectId('https://claude.ai/project/' + ID.toUpperCase()), ID);
+  assert.ok(P.onProject('https://claude.ai/project/' + ID.toUpperCase(), ID));
+});
+
 test('a project page is not one of its chats', () => {
   assert.ok(P.onProject('https://claude.ai/project/' + ID, ID) && P.onProject('https://claude.ai/project/' + ID + '/?a=1', ID));
   assert.ok(!P.onProject('https://claude.ai/project/' + ID + '/chat/abcdefgh', ID));

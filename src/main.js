@@ -32,12 +32,40 @@
   const chatKey = () => RH.chatKey(location.href, RH.CHAT_PATH);
   const { squash } = RH;
 
+  // Does the extension still run? Not in a page that was open while it was updated.
+  function alive() {
+    if (chrome.runtime?.id) return true;
+    say('Rabbit Hole was updated: reload this page', { bad: true });
+    return false;
+  }
+
+  // Runs work(), but not twice at once. The second click of a double click is left out by the buttons.
+  const running = new Set();
+  async function once(name, work) {
+    if (running.has(name)) return;
+    running.add(name);
+    try {
+      return await work();
+    } finally {
+      running.delete(name);
+    }
+  }
+
+  // Text is for the chat that was on screen when the person asked for it. That may take a while, and they may
+  // go to another chat or start typing. landed: the address whose chat is known to be `self`.
+  let landed = null;
+  const settled = () => landed === location.pathname;
+  const settle = () => page.waitFor(settled, 8000);
+  const aimNow = () => ({ self, since: Date.now() });
+  const onAim = (aim) => settled() && !!self && self === aim.self;
+  const copyButton = (text) => ['Copy the text', async () => say((await page.copy(text)) ? 'Copied: paste it into the message box' : 'Could not copy', { ms: 0 })];
+  const MOVED = 'You are in another chat now, so nothing was added';
+  // Nothing was added, and why. The text is not lost.
+  const lost = (why, text) => (say(why, { ms: 0, bad: true, buttons: [copyButton(text)] }), false);
+
   // --- background ---
   async function ask(op, fields) {
-    if (!chrome.runtime?.id) {
-      say('Rabbit Hole was updated: reload this page', { bad: true });
-      return null;
-    }
+    if (!alive()) return null;
     try {
       const out = await chrome.runtime.sendMessage({ op, url: location.href, ...fields });
       if (!out.ok) say(out.error, { bad: true });
@@ -46,6 +74,13 @@
       say('Rabbit Hole did not answer: reload this page', { bad: true });
       return null;
     }
+  }
+  // Hands text to the tab that shows chat `to`. True once that tab has it.
+  async function relay(to, message, text) {
+    const out = await ask('relay', { to, message });
+    if (!out) return false;
+    if (!out.there) return lost('No tab shows \u201c' + nameOf(to) + '\u201d now, so nothing was added. Open it, then try again', text);
+    return !!out.done;
   }
   // Sizes for the savings estimate. Quiet: a failure here is nothing to bother anyone with.
   const sendSizes = (m) => (chrome.runtime?.id ? chrome.runtime.sendMessage({ op: 'measure', ...m }).catch(() => null) : null);
@@ -63,9 +98,19 @@
   // id -> 'busy' while answering, 'new' for an answer not looked at yet. Only a loaded page can tell, so a
   // side chat in a window of its own, or not loaded, has no state here.
   const busy = new Map();
-  // id -> { ready, old, busy }: a summary for the main chat was asked for there. ready: it has come in.
-  // old: the answer that was the newest then. busy: an answer was seen being written since.
+  // id -> { ready, old, last, busy }: a summary for the main chat was asked for there. ready: it has come in.
+  // old, last: marks of the newest answer and the newest message of the person then. busy: the answer to the
+  // request was seen being written. Kept with the side chat (`sum`), so a reload does not lose it.
   const sums = new Map();
+  let sumWrites = 0; // on their way: until then this copy is newer than the tree
+  function setSum(id, sum) {
+    if (sum) sums.set(id, sum);
+    else sums.delete(id);
+    sumWrites++;
+    ask('note', { id, sum }).finally(() => sumWrites--);
+    draw();
+  }
+  const markOf = (text) => RH.letters(text).length + ':' + RH.letters(text).slice(-40);
   const frameOf = (el) => [...frames.values()].find((f) => f.el === el);
 
   function hope() {
@@ -89,7 +134,7 @@
       } catch {
         // another origin: Chrome's own error page
       }
-      if (!ours && frames.get(id) === f) refused(f);
+      if (!ours && frames.get(id) === f) f.loaded ? failed(f) : refused(f);
     });
     thin();
     return f;
@@ -175,8 +220,16 @@
     }
   }
 
+  // It was there before, so this is no refusal: the connection failed, for example.
+  function failed(f) {
+    dropFrame(f);
+    busy.delete(f.id);
+    draw();
+    if (isUp(f.id)) panel.say(f.id, 'This side chat did not load', [['Load it again', () => openChat(f.id)]]);
+  }
+
   function refused(f) {
-    if (f.inProject) return startPlain(f);
+    if (f.inProject && !tree.nodes[f.id]?.url) return startPlain(f);
     if (!isUp(f.id)) return dropFrame(f);
     blocked = true;
     dropFrame(f);
@@ -185,9 +238,15 @@
     ask('pop', { id: f.id, screen: screenArea() });
   }
 
+  // Has the person typed somewhere else since this side chat was opened? Then the keys stay there: a chat that
+  // is ready only now must not take the focus.
+  const elsewhere = (f, since) => [page, ...[...frames.values()].filter((x) => x !== f && x.side).map((x) => x.side.page)].some((p) => p.typedAt() > since);
+
   // Puts the question in a new side chat, or shows an old one.
   function setUp(f, side) {
     const node = tree.nodes[f.id];
+    f.inProject = null;
+    f.loaded = true;
     const started = page.waitFor(() => f.side !== side || side.page.messageBox(), 12000).then(() => {
       side.tidy();
       if (isUp(f.id)) showPlace(f.id, true);
@@ -198,17 +257,17 @@
       f.seed = node.seed;
       f.clean = false;
       // Whatever else is waiting for this chat comes after its question.
-      started.then(() => side.page.fill(f.seed, { once: true, stale: RH.strays(tree, f.id) })).then((how) => {
+      started.then(() => side.page.fill(f.seed, { once: true, stale: RH.strays(tree, f.id), meant: () => f.side === side && !RH.chatKey(side.url(), RH.CHAT_PATH), after: () => elsewhere(f, f.opened) && giveBack() })).then((how) => {
         if (f.side !== side) return;
         f.clean = side.page.sameText(side.page.unsent(), f.seed);
         side.tidy(); // before the box is seen
         side.page.showSend();
-        filled(how, f.seed, node.subject, f.id, f.fell);
+        if (how !== 'moved') filled(how, f.seed, node.subject, f.id, f.fell);
         f.fell = null;
         f.wait.done(side);
       }).catch(() => {});
     } else f.wait.done(side);
-    if (f.open) started.then(() => f.id === active && f.open && side.focus());
+    if (f.open) started.then(() => f.id === active && f.open && !elsewhere(f, f.opened) && side.focus());
   }
 
   // What frame.js calls. Same extension and same origin, so these are plain function calls.
@@ -246,7 +305,7 @@
       if (!f) return;
       f.side = side;
       drawMarks();
-      if (f.inProject && !RH.chatKey(side.url(), RH.CHAT_PATH)) {
+      if (f.inProject && !tree.nodes[f.id]?.url && !RH.chatKey(side.url(), RH.CHAT_PATH)) {
         projectOpens(side.page, side.url, f.inProject.id, () => f.side !== side).then((ok) => {
           if (f.side !== side || frames.get(f.id) !== f) return;
           if (!ok) return startPlain(f);
@@ -291,25 +350,32 @@
   // Has the summary come in? Looked at twice, since an answer may start a moment after it was sent.
   function lookForSummary(f, answering) {
     const there = f.side.page;
-    const sum = sums.get(f.id);
+    const { id } = f;
+    const sum = sums.get(id);
+    const asked = there.lastAsked();
+    const isAsk = RH.isSummaryAsk(asked);
+    clearTimeout(f.sum);
     if (sum.ready) {
-      if (answering) sums.delete(f.id), draw(); // they asked on
+      if (answering) setSum(id, isAsk ? { ...sum, ready: false, busy: true } : null); // written anew, or they asked on
+      return;
+    }
+    if (answering && !holdsAsk(there)) {
+      if (isAsk && !sum.busy) setSum(id, { ...sum, busy: true });
+      else if (!isAsk && asked && markOf(asked) !== sum.last) setSum(id, null); // something else was sent instead
       return;
     }
     // Sent, answered, and not an earlier summary.
     const isSummary = () => {
+      const now = sums.get(id);
       const [ask, last] = there.messages().slice(-2);
-      return !!last && last.role === 'assistant' && ask.role === 'user' && RH.looksLikeSeed(ask.el.textContent, RH.SUMMARY_ASK)
-        && !holdsAsk(there) && !!there.lastAnswer() && (sum.busy || there.lastAnswer() !== sum.old);
+      return !!now && !now.ready && !there.answering() && !!last && last.role === 'assistant' && ask.role === 'user' && RH.isSummaryAsk(there.lastAsked())
+        && !holdsAsk(there) && !!there.lastAnswer() && (now.busy || markOf(there.lastAnswer()) !== now.old);
     };
-    if (answering && !holdsAsk(there)) sum.busy = true;
-    clearTimeout(f.sum);
     if (answering || !isSummary()) return;
     f.sum = setTimeout(() => {
-      if (frames.get(f.id) !== f || sums.get(f.id) !== sum || there.answering() || !isSummary()) return;
-      sum.ready = true;
-      draw();
-      say('The summary of \u201c' + nameOf(f.id) + '\u201d is ready', { ms: 15000, buttons: [['Use in main chat', () => act.useAnswer(f.id)]] });
+      if (frames.get(id) !== f || !isSummary()) return;
+      setSum(id, { ...sums.get(id), ready: true });
+      say('The summary of \u201c' + nameOf(id) + '\u201d is ready', { ms: 15000, buttons: [['Use in main chat', () => act.useAnswer(id)]] });
     }, 700);
   }
 
@@ -407,6 +473,10 @@
     ({ tree, self } = v);
     popped = new Set(v.popped);
     for (const id of busy.keys()) if (!tree.nodes[id]) busy.delete(id);
+    if (!sumWrites) {
+      sums.clear();
+      for (const n of Object.values(tree.nodes)) if (n.sum) sums.set(n.id, n.sum);
+    }
     for (const f of [...frames.values()]) {
       if (!tree.nodes[f.id] || tree.nodes[f.id].understood || popped.has(f.id)) putAway(f);
     }
@@ -496,7 +566,7 @@
     setPanes(next, { id, from: fromList ? null : from, way, still: still || !wasOpen });
     const away = popped.has(id) || blocked;
     const f = away ? null : getFrame(id);
-    if (f) f.open = !still;
+    if (f) Object.assign(f, { open: !still, opened: Date.now() });
     panel.open(still ? 'still' : from);
     if (!wasOpen) panes.forEach((x) => x !== id && wake(x));
     if (away) {
@@ -835,54 +905,61 @@
       if (!node || !node.parent) return say('Select a takeaway in a side chat first, e.g. its last sentence');
       const got = act.pageOf(at || null)?.selected() || { error: 1 };
       if (got.error) return at ? act.use(at) : say('Select what you want to use first, e.g. one sentence of the answer');
-      const text = RH.buildTakeaway(node.subject, got.all);
-      if (!at) return ask('relay', { to: RH.rootOf(tree, self), message: { op: 'fill', text, from: self } }); // we are in a window of its own
-      await putBack(text, at);
+      const from = at || self;
+      return once('back ' + from, () => putBack(RH.buildTakeaway(node.subject, got.all), from, aimNow()));
     },
 
-    // The button of a side chat: what is selected there goes into the main chat's message box. With
-    // nothing selected: the summary that was asked for, else a choice.
-    async use(id) {
+    // The button of a side chat. "Use the summary": just that. Else what is selected there goes into the main
+    // chat's message box, and with nothing selected there is a choice.
+    use: (id) => once('use ' + id, async () => {
       const node = tree.nodes[id];
       if (!node) return;
+      const aim = aimNow();
+      if (sums.get(id)?.ready) return act.useAnswer(id, aim);
       if (popped.has(id)) {
-        const got = await ask('peek', { id });
+        const got = await peek(id);
         if (!got) return;
-        if (got.selected) return putBack(RH.buildTakeaway(node.subject, got.selected), id);
+        if (got.selected) return putBack(RH.buildTakeaway(node.subject, got.selected), id, aim);
       } else if (act.pageOf(id) && !act.pageOf(id).selected().error) return act.back(id);
-      else if (sums.get(id)?.ready) return act.useAnswer(id);
       panel.askUse(id);
-    },
-    async useAnswer(id) {
+    }),
+    useAnswer: (id, aim = aimNow()) => once('answer ' + id, async () => {
+      if (!tree.nodes[id]) return say('That side chat was removed');
       const name = '\u201c' + nameOf(id) + '\u201d';
-      const got = popped.has(id) ? await ask('peek', { id, whole: true }) : await within(id, async (s) => (s.page.answering() ? { busy: true } : { answer: await newest(s.page, id) }));
-      if (!got) return;
+      const summary = !!sums.get(id)?.ready;
+      const got = popped.has(id) ? await peek(id, true) : await within(id, async (s) => (s.page.answering() ? { busy: true } : newest(s.page, id)));
+      if (!got) return popped.has(id) ? undefined : say(name + ' was closed before its answer was read, so nothing was added');
       if (got.busy) return say('Claude is still answering in ' + name + ': try again when it is done');
+      if (got.unseen) return outOfSight(id);
       if (!got.answer) return say('There is no answer in ' + name + ' yet');
-      sums.delete(id);
-      await putBack(RH.buildTakeaway(nameOf(id), got.answer), id);
-      draw();
-    },
+      if (summary && !RH.isSummaryAsk(got.asked)) {
+        setSum(id, null);
+        return say('The newest answer in ' + name + ' is not the summary any more: click again to choose');
+      }
+      return putBack(RH.buildTakeaway(nameOf(id), got.answer), id, aim, () => summary && setSum(id, null));
+    }),
     // Asks for the summary in the side chat itself. The person sends it.
     async useSummary(id) {
       const name = '\u201c' + nameOf(id) + '\u201d';
       const text = RH.SUMMARY_ASK;
-      if (popped.has(id)) return ask('relay', { to: id, message: { op: 'fill', text, what: 'Request for a short summary added' } });
+      if (popped.has(id)) return relay(id, { op: 'fill', text, what: 'Request for a short summary added', single: true }, text);
+      const aim = aimNow();
       const how = await within(id, async (s) => {
-        if (!(await newest(s.page, id))) return 'empty';
+        const now = await newest(s.page, id);
+        if (now.unseen || !now.answer) return now.unseen ? 'unseen' : 'empty';
         frames.get(id).clean = false;
-        const old = s.page.lastAnswer();
-        const done = holdsAsk(s.page) ? 'filled' : await s.page.fill(text);
+        const done = await s.page.fill(text, { single: true, since: aim.since, meant: isStill(id, s) });
         s.page.showSend();
-        if (done === 'filled' || done === 'after-draft') sums.set(id, { old });
+        if (['filled', 'after-draft', 'there'].includes(done)) setSum(id, { old: markOf(now.answer), last: markOf(now.asked) });
         return done;
       });
       if (how === null) return;
+      if (how === 'unseen') return outOfSight(id);
       if (how === 'empty') return say('There is no answer in ' + name + ' yet');
-      if (how !== 'filled' && how !== 'after-draft') return tellFilled(how, text, '');
+      if (!['filled', 'after-draft', 'there'].includes(how)) return tellFilled(how, text, '', { name, again: () => act.useSummary(id) });
+      if (!onAim(aim) || !isUp(id)) return; // they are somewhere else by now, and the request waits there
       act.focusChat(id);
       frames.get(id)?.side?.focus();
-      draw();
       say('Press Send in ' + name + (how === 'after-draft' ? ' (the request is below your own text)' : '') + '. Then one click brings the summary here.', { ms: 10000 });
     },
 
@@ -926,7 +1003,7 @@
         stopped: 'Stopped looking, since you scrolled',
       }[status];
       const buttons = [['Back to side chat', () => (cards.hush(), openChat(id)), keys.source]];
-      if (total > 1) buttons.unshift(['Next', () => act.toSource(id, (i + 1) % total)]);
+      if (total > 1) buttons.unshift(['Next', () => act.toSource(id, (i + 1) % total), '', true]);
       say(text, { buttons, ms: status === 'found' ? 9000 : 0, bad: status === 'missing' || status === 'ambiguous' });
     },
     step(way, keepTab) {
@@ -1036,80 +1113,122 @@
   // All side chats of the conversation on screen, also when that is itself a side chat.
   const family = () => (self ? RH.sideChats(tree, RH.rootOf(tree, self)).filter((c) => !c.understood) : []);
 
-  // Puts text in the box of side chat `id`, wherever it is. Returns true once it is there.
-  async function put(id, text, passages, what) {
-    if (id === self) {
-      if (!(await tellFilled(await page.fill(text), text, what))) return false;
-    } else if (popped.has(id)) {
-      if (!(await ask('relay', { to: id, message: { op: 'fill', text, what } }))) return false;
-    } else {
+  // Is the page in that frame still side chat `id`? For meant() in page.js.
+  const isStill = (id, side) => () => {
+    const node = tree.nodes[id];
+    return !!node && frames.get(id)?.side === side && RH.chatId(RH.chatKey(side.url(), RH.CHAT_PATH)) === RH.chatId(RH.chatKey(node.url || '', RH.CHAT_PATH));
+  };
+  // What is selected in a side chat's own window, and, with `whole`, its newest answer. Null if not there.
+  async function peek(id, whole) {
+    const got = await ask('peek', { id, whole });
+    if (got && !got.there) say('The window of \u201c' + nameOf(id) + '\u201d shows something else now', { buttons: [['Go to window', () => ask('pop', { id, screen: screenArea() })]] });
+    return got && got.there ? got : null;
+  }
+  // Its newest answer could not be read, because its page does not draw while nobody can see it.
+  const outOfSight = (id) => say('The newest answer in \u201c' + nameOf(id) + '\u201d is out of sight: open it, then try again', {
+    ms: 0, buttons: [popped.has(id) ? ['Go to window', () => (cards.hush(), ask('pop', { id, screen: screenArea() }))] : ['Open it', () => (cards.hush(), openChat(id))]],
+  });
+
+  // Puts text in the box of side chat `id`, wherever it is. again: for when the person is typing there now.
+  // Returns true once it is there.
+  async function put(id, text, passages, what, again, aim = aimNow()) {
+    const name = '\u201c' + nameOf(id) + '\u201d';
+    if (id !== self && popped.has(id)) return relay(id, { op: 'fill', text, what, passages }, text); // that window stores it
+    let ok;
+    if (id === self) ok = await tellFilled(await page.fill(text, { since: aim.since, meant: () => onAim(aim) }), text, what, { name, again });
+    else {
       await openChat(id);
       let clean = false;
       const how = await within(id, (s) => {
         const f = frames.get(id);
         clean = f.clean;
         f.clean = false; // this change is ours, not an edit
-        return s.page.fill(text);
+        return s.page.fill(text, { since: aim.since, meant: isStill(id, s), after: () => elsewhere(f, aim.since) && giveBack() });
       });
-      const ok = await tellFilled(how, text, what);
-      if (ok) await ask('added', { id, passages, text });
+      if (how === null) return lost(name + ' was closed, so nothing was added', text);
+      ok = await tellFilled(how, text, what, { name, again });
       const f = frames.get(id);
       if (f && f.side && clean) Object.assign(f, { clean, seed: f.side.page.unsent() });
-      return ok;
     }
-    await ask('added', { id, passages, text });
-    return true;
+    if (ok) await ask('added', { id, passages, text });
+    return ok;
   }
-  async function deliver(id, passages) {
+  const deliver = (id, passages) => once('deliver ' + id, async () => {
     const from = chatKey();
+    const text = RH.buildAddition(passages, page.chatTitle());
+    let ok;
     if (id !== self && !popped.has(id) && !RH.isUnder(tree, id, self)) {
       // We are in a window of its own, and that chat lives in the main tab's panel.
-      if (await ask('relay', { to: RH.rootOf(tree, id), message: { op: 'deliver', id, passages } })) usedTray(from);
-      return;
-    }
-    const many = RH.many(passages.length, 'passage');
-    if (await put(id, RH.buildAddition(passages, page.chatTitle()), passages.map(slim).map((p) => ({ ...p, in: p.in || self })), many + ' added to \u201c' + nameOf(id) + '\u201d')) usedTray(from);
-  }
+      ok = await relay(RH.rootOf(tree, id), { op: 'deliver', id, passages }, text);
+    } else ok = await put(id, text, passages.map(slim).map((p) => ({ ...p, in: p.in || self })), RH.many(passages.length, 'passage') + ' added to \u201c' + nameOf(id) + '\u201d', () => deliver(id, passages));
+    if (ok) usedTray(from);
+    return ok;
+  });
   // The newest answer of side chat `id`, wherever that chat is scrolled to. It may still be loading.
   async function newest(there, id) {
     for (let i = 0; ; i++) {
-      const { answer } = await there.latest();
-      if (answer || i > 9 || !tree.nodes[id]?.url) return answer;
+      const now = await there.latest();
+      if (now.answer || now.unseen || i > 9 || !tree.nodes[id]?.url) return now;
       await page.sleep(400);
     }
   }
   async function bringIn(to, id, what) {
     const { subject, question, passages } = tree.nodes[id];
+    const aim = aimNow();
     let answer = null;
     if (what === 'answer') {
       say('Reading \u201c' + nameOf(id) + '\u201d\u2026', { ms: 0 });
-      answer = id === self ? (await page.latest()).answer : RH.isUnder(tree, id, self) && !popped.has(id)
+      const got = id === self ? await page.latest() : popped.has(id) ? await peek(id, true) : RH.isUnder(tree, id, self)
         ? await within(id, async (s) => {
           await s.page.waitFor(() => s.page.messages().length && !s.page.answering(), tree.nodes[id].url ? 20000 : 500);
           return newest(s.page, id);
-        }) : popped.has(id) ? (await ask('peek', { id, whole: true }))?.answer : null;
+        }) : null;
+      if (got && got.unseen) return outOfSight(id);
+      if (!got && popped.has(id)) return; // said already
+      answer = got && got.answer;
       if (!answer) return say('No answer to read in \u201c' + nameOf(id) + '\u201d yet', { bad: true });
     }
-    await put(to, RH.buildLink({ subject, question, passages, answer }), answer ? [] : passages, '\u201c' + nameOf(id) + '\u201d linked');
+    const text = RH.buildLink({ subject, question, passages, answer });
+    const go = (a) => put(to, text, answer ? [] : passages, '\u201c' + nameOf(id) + '\u201d linked', () => go(aimNow()), a);
+    await go(aim);
   }
-  // A takeaway goes into the message box of the chat on screen.
-  async function putBack(text, from) {
+  // A takeaway from side chat `from` goes into the message box of the main chat: the one the person was in
+  // when they asked for it, also when they asked in a side chat's own window. done(): it is there. Returns
+  // true then.
+  async function putBack(text, from, aim, done = () => {}) {
+    const root = RH.rootOf(tree, aim.self);
+    if (aim.self && root !== aim.self) {
+      const there = await relay(root, { op: 'fill', text, from }, text);
+      if (there) done();
+      return there;
+    }
+    await settle();
+    if (!onAim(aim)) return lost(MOVED, text);
     if (panel.covers()) closePanel(true);
-    const how = await page.fill(text);
-    const buttons = from && tree.nodes[from] ? [['Back to side chat', () => (cards.hush(), openChat(from)), keys.source]] : [];
-    await tellFilled(how, text, 'Added to the main chat\u2019s message box', buttons);
-    if (how === 'filled' || how === 'after-draft') goBack = from;
+    const how = await page.fill(text, { since: aim.since, meant: () => onAim(aim) });
+    const back = tree.nodes[from] ? [['Back to side chat', () => (cards.hush(), openChat(from)), keys.source]] : [];
+    const ok = await tellFilled(how, text, 'Added to the main chat\u2019s message box', { buttons: back, name: 'the main chat', again: () => once('again', () => putBack(text, from, { self: aim.self, since: Date.now() }, done)) });
+    if (ok) done();
+    if (ok && tree.nodes[from]) goBack = from;
+    return ok;
   }
 
-  async function tellFilled(how, text, what, buttons = []) {
+  // Says what became of a text. name: where it should go. again: puts it there after all, once they have
+  // stopped typing. Returns true if it is there.
+  async function tellFilled(how, text, what, { buttons = [], name = 'that chat', again } = {}) {
     if (how === null) return false;
-    if (how === 'filled' || how === 'after-draft') {
-      say(what + (how === 'after-draft' ? ' below the text already there' : '') + ': check it, then press Send', { ms: 7000, buttons });
+    if (['filled', 'after-draft', 'there'].includes(how)) {
+      const where = how === 'after-draft' ? ' below the text already there' : how === 'there' ? ' already' : '';
+      say(what + where + ': check it, then press Send', { ms: 7000, buttons });
       return true;
     }
-    const again = ['Copy the text', async () => say((await page.copy(text)) ? 'Copied: paste it into the message box' : 'Could not copy', { ms: 0 })];
-    if (await page.copy(text)) say('Message box not found. The text is copied: paste it in, then press Send', { ms: 0, bad: true, buttons: [again] });
-    else say('Message box not found, and copying needs a click', { ms: 0, bad: true, buttons: [again] });
+    if (how === 'moved') return lost(name.startsWith('\u201c') ? name + ' shows another chat now, so nothing was added' : MOVED, text);
+    if (how === 'typing') {
+      say('Ready for ' + name + '. It waits, since you are typing', { ms: 0, buttons: [...(again ? [['Add it below', () => again()]] : []), copyButton(text)] });
+      return false;
+    }
+    if (await page.copy(text)) say('Message box not found. The text is copied: paste it in, then press Send', { ms: 0, bad: true, buttons: [copyButton(text)] });
+    else say('Message box not found, and copying needs a click', { ms: 0, bad: true, buttons: [copyButton(text)] });
     return false;
   }
   // fell: the project it should have started in.
@@ -1117,7 +1236,7 @@
     const part = partly && partly.id === id ? ' with ' + RH.many(partly.n, 'message') + ' of the chat, not all of it' : '';
     if (part) partly = null;
     if (fell && (how === 'filled' || how === 'after-draft')) {
-      say(cap(RH.projectLabel(fell)) + ' could not be opened, so this is a normal chat' + part + ': check it, then press Send', { ms: 12000, buttons: [['Check the project', () => cards.showProject()]] });
+      say(cap(RH.projectLabel(fell)) + ' could not be opened, so \u201c' + (subject || 'Untitled') + '\u201d is a normal chat' + part + ': check it, then press Send', { ms: 12000, buttons: [['Check the project', () => cards.showProject()]] });
       return true;
     }
     return tellFilled(how, seed, 'Question about ' + (subject || 'the passage') + ' added' + part);
@@ -1132,13 +1251,14 @@
     draw();
   }
   function useProject(id, name, on = true) {
+    if (!alive()) return;
     setProject({ id, name: name || '', on });
     say(on ? 'New side chats start in ' + RH.projectLabel(project) : 'New side chats start as normal chats', { buttons: on ? [] : [['Undo', () => useProject(id, name)]] });
   }
   // Its name, once its own page tells it. A pasted link does not.
   function nameProject(id, there) {
     const name = RH.projectName(there.rawTitle(), RH.TITLE_SUFFIX);
-    if (name && project && project.id === id && project.name !== name) setProject({ ...project, name });
+    if (chrome.runtime?.id && name && project && project.id === id && project.name !== name) setProject({ ...project, name });
   }
   // The project whose own page this tab shows, or null.
   function projectHere() {
@@ -1156,6 +1276,7 @@
     if (projectHere()?.id !== here.id || (project && project.on)) return;
     offering = true;
     say('Keep new side chats together in this project?', { ms: 0, buttons: [['Use this project', () => useProject(here.id, projectHere()?.name)]], closed() {
+      if (!alive()) return;
       projectTip = 'no';
       chrome.storage.local.set({ projectTip });
     } });
@@ -1177,6 +1298,8 @@
   // --- arriving at a chat -----------------------------------------------------------------------
   let path = null;
   let key = null;
+  let byHand = false; // the person has clicked or typed in this page
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, (e) => e.isTrusted && (byHand = true), true);
   async function arrive() {
     const first = path === null;
     const oldKey = key;
@@ -1184,6 +1307,7 @@
     path = location.pathname;
     key = chatKey();
     const here = path;
+    landed = null;
     if (!first) remember();
     if (offering) cards.hush();
     offering = false;
@@ -1205,17 +1329,28 @@
     const back = out.self !== oldSelf && !out.todo && (out.panel || seen.get(out.self));
     if (out.self !== oldSelf && view === 'chat' && panel.isOpen() && !(back && back.open)) shut(true);
     take(out, back && back.open);
+    landed = here;
     if (back && back.open) restore(back.panes || [back.id], back.id);
 
     if (out.fill) {
       const { seed, subject, plain } = out.fill;
-      // A side chat in a window of its own, in the project if that opens.
-      if (project && project.on && !plain && location.pathname !== '/new' && !(await projectOpens(page, () => location.href, project.id, () => here !== location.pathname && !!chatKey()))) {
-        if (chatKey()) return;
-        await ask('note', { id: self, plain: true });
-        return location.replace(RH.NEW_CHAT_URL);
+      const id = self;
+      const on = project && project.on;
+      // Where a new chat starts. Elsewhere, e.g. at /recents, the question has no business.
+      const starts = () => location.pathname === new URL(RH.NEW_CHAT_URL).pathname || (on && !plain && RH.onProject(location.href, project.id));
+      // A side chat in a window of its own, just opened, in the project if that opens.
+      if (first && on && !plain && location.pathname !== '/new' && (starts() || history.length === 1)) {
+        const opens = await projectOpens(page, () => location.href, project.id);
+        if (self !== id || chatKey() || (!opens && here !== location.pathname && byHand)) return; // sent, or they went elsewhere
+        if (!opens) {
+          await ask('note', { id, plain: true });
+          return location.replace(RH.NEW_CHAT_URL);
+        }
       }
-      page.fill(seed, { once: true, stale: RH.strays(tree, self) }).then((how) => filled(how, seed, subject, self, plain && project));
+      if (first || starts()) {
+        page.fill(seed, { once: true, stale: RH.strays(tree, id), meant: () => self === id && !chatKey() && here === location.pathname })
+          .then((how) => how !== 'moved' && filled(how, seed, subject, id, plain && on && project));
+      }
     }
     else if (!key && !self) sweep().then(offerProject); // one message at a time
     if (out.check) {
@@ -1249,13 +1384,12 @@
     if (!hit) return false;
     pill.hide();
     if (repeat && !['next', 'prev'].includes(hit.id)) return true;
-    if (!chrome.runtime?.id) {
-      say('Rabbit Hole was updated: reload this page', { bad: true });
-      return true;
-    }
+    if (!alive()) return true;
+    // In its own window a side chat has its own text first: what is selected there goes back.
+    const own = !at && tree.nodes[self]?.parent && !page.selected().error;
     at = at || act.focused();
     ({
-      add: () => act.add(at), ask: () => act.ask(at), into: () => act.into(at), back: () => act.back(at || (panel.isOpen() && view === 'chat' && active) || undefined), link: () => act.link(at),
+      add: () => act.add(at), ask: () => act.ask(at), into: () => act.into(at), back: () => act.back(own ? null : at || (panel.isOpen() && view === 'chat' && active) || null), link: () => act.link(at),
       source: () => act.source(at), next: () => act.step(1), prev: () => act.step(-1), nth: () => act.nth(hit.n), map: act.toggleList, panel: act.toggle,
     })[hit.id]();
     return true;
@@ -1287,15 +1421,33 @@
     if (m.op === 'peek') {
       const selected = page.selected().all; // before anything scrolls
       if (selected && !m.whole) return void reply({ selected });
-      page.latest().then((l) => reply({ ...l, busy: page.answering() }), () => reply({}));
+      (m.whole ? page.latest() : Promise.resolve({})).then((l) => reply({ ...l, busy: page.answering() }), () => reply({}));
       return true; // the reply comes later
+    }
+    if (m.op === 'are-you') {
+      settle().then(() => reply({ yes: settled() && self === m.id }));
+      return true;
+    }
+    if (m.op === 'fill' || m.op === 'deliver') {
+      handed(m).then((ok) => reply({ ok: ok === true }), () => reply({ ok: false }));
+      return true;
     }
     if (m.op === 'todo') run(m.todo);
     if (m.op === 'toggle-map') act.toggleList();
-    if (m.op === 'deliver') deliver(m.id, m.passages);
-    if (m.op === 'fill') m.from ? putBack(m.text, m.from) : page.fill(m.text).then((how) => tellFilled(how, m.text, m.what));
     reply({});
   });
+  // Text from another tab, for chat m.to. The person may have left that chat since it was sent on its way.
+  async function handed(m) {
+    const aim = { self: m.to, since: Date.now() };
+    if (m.op === 'deliver') return onAim(aim) ? deliver(m.id, m.passages) : lost(MOVED, RH.buildAddition(m.passages, ''));
+    if (m.from) return putBack(m.text, m.from, aim);
+    const go = async (a) => {
+      const ok = await tellFilled(await page.fill(m.text, { since: a.since, single: m.single, meant: () => onAim(a) }), m.text, m.what, { name: 'this chat', again: () => go({ ...a, since: Date.now() }) });
+      if (ok && m.passages) await ask('added', { id: m.to, passages: m.passages, text: m.text });
+      return ok;
+    };
+    return go(aim);
+  }
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;

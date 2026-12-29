@@ -116,6 +116,12 @@
   // Put into a side chat's box, for the person to send. Its answer then goes to the main chat.
   const SUMMARY_ASK = 'Sum up what this side chat found in about 3 lines, for use in my main chat. Only the result, without an introduction.';
 
+  // Is this message that request? As it was, or as the person changed it, e.g. "Sum it up in one line, please".
+  function isSummaryAsk(message) {
+    const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    return plain(message).includes(plain(SUMMARY_ASK)) || /\bsum\b[^.?!\n]{0,40}\bup\b|\bsummar(y|i[sz]e)\b/i.test(message);
+  }
+
   const words = (s) => (s.match(/\S+/g) || []).length;
 
   // Is `message` the seed, perhaps edited before it was sent? Compares longer words only, since the
@@ -130,5 +136,5 @@
     return hit / want.size >= 0.3;
   }
 
-  return { SEED_MODES: MODES, SEED_MOST: MOST, cutChat, choices, buildSeed, buildAddition, buildLink, buildTakeaway, SUMMARY_ASK, wordCount: words, looksLikeSeed };
+  return { SEED_MODES: MODES, SEED_MOST: MOST, cutChat, choices, buildSeed, buildAddition, buildLink, buildTakeaway, SUMMARY_ASK, isSummaryAsk, wordCount: words, looksLikeSeed };
 });

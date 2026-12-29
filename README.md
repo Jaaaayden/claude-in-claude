@@ -30,7 +30,8 @@ wide enough, else stacked. The main text moves to the left.
 - **Source**: jumps to the lines a side chat is about. "Back to side chat" or Alt+S brings you back.
 - **Use in main chat**: puts what you selected in the side chat into the main chat's message box, below anything you
   already typed. With nothing selected it offers the last answer, or a short summary: that fills the side chat's box with
-  a request for about 3 lines, you press Send there, and one click brings the summary over.
+  a request for about 3 lines, you press Send there, and one click brings the summary over. If you are typing in the
+  main box or went to another chat meanwhile, nothing is put in: a message has the text for you.
 - **... menu**: mark it as done, add from another side chat, show only this one, open it in its own window, or remove it
   from the list.
 - **Messages**: at the bottom of the main text, e.g. "Removed ... Undo". They never cover an open menu.
@@ -90,6 +91,7 @@ If claude.ai ever refuses to load inside a frame, side chats open in small windo
 - "The whole chat so far" takes up to about 40,000 characters, the newest first. In a long chat it scrolls through once
   to read what claude.ai keeps off the page, and says so if it did not get everything.
 - A side chat in a window of its own cannot show the bell, nor tell when a summary is ready: use "Last answer" then.
+- Chrome does not draw a window that is minimized or covered. If its newest answer cannot be read then, it says so.
 - An unsent question is stored and taken out of the box when its side chat is put away, because claude.ai would show
   it in your next new chat. Text of your own is never taken out.
 

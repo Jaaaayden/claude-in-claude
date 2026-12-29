@@ -20,12 +20,13 @@
     }
     if (url.origin !== ORIGIN || url.username || url.password) return null;
     const m = PATH.exec(url.pathname);
-    return m ? m[1] : null;
+    if (!m) return null;
+    return /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(m[1]) ? m[1].toLowerCase() : m[1]; // two spellings, one project
   }
   const projectUrl = (id) => ORIGIN + '/project/' + id;
 
   // Is this address that project's own page, and not one of its chats?
-  const onProject = (url, id) => projectId(url) === id && new URL(url).pathname.replace(/\/$/, '') === '/project/' + id;
+  const onProject = (url, id) => !!id && projectId(url) === id && /^\/project\/[\w-]+\/?$/.test(new URL(url).pathname);
 
   // The name in a tab title such as "Side chats - Claude", or '' when the title does not say it.
   function projectName(title, suffix) {

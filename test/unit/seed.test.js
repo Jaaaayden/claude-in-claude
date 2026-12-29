@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildSeed, looksLikeSeed, wordCount } = require('../../src/lib/seed.js');
+const { buildSeed, looksLikeSeed, wordCount, SUMMARY_ASK, isSummaryAsk } = require('../../src/lib/seed.js');
 
 const one = { text: 'Factor it.\n\n$x^2$', path: ['Algebra', 'Roots'], section: '## Algebra\n\nFactor it.', answer: '# Guide\n\n## Algebra\n\nFactor it.\n\n## Geometry\n\nDraw.' };
 const two = { text: 'Draw.', path: ['Geometry'], section: '## Geometry\n\nDraw.', answer: one.answer };
@@ -82,4 +82,9 @@ test('a whole chat goes along up to a size, and says what is left out', () => {
   assert.match(seed(cut), /\n3 messages of that chat, for context \(the rest is left out\):\n\n\*\*Claude:\*\* b+\n\n---\n\n\[\.\.\.\]\n\n\*\*Claude:\*\* d+/);
   assert.match(seed(cutChat({ list, all: true })), /\nThat whole chat so far, for context:\n\n\*\*Me:\*\* a+/);
   assert.match(seed(cutChat({ list, all: false })), /\n5 messages of that chat/, 'what was not seen is not claimed');
+});
+
+test('the request for a summary is known, also changed by the person, and similar questions are not', () => {
+  for (const yes of [SUMMARY_ASK, 'And one more thing.\n\n' + SUMMARY_ASK, SUMMARY_ASK.replace('3 lines', '5 lines'), 'Sum it up in one line, please', 'A short summary, please']) assert.ok(isSummaryAsk(yes), yes);
+  for (const no of ['', 'What is this about, and what is the other side of the main result, in about 3 lines?', 'What is the sum of these?', 'Does the sum converge?\nI give up.', 'Only the result, please']) assert.ok(!isSummaryAsk(no), no);
 });

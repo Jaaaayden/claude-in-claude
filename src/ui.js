@@ -61,7 +61,9 @@
     function openCard(name, title, body, foot, key) {
       if (!card) {
         before = act.focusNow();
-        hush(); // small windows have no room for both
+        // Small windows have no room for both. One that nobody has seen yet, behind a menu, comes after the card.
+        waits = showing(toastSlot) && (held || performance.now() - freed < 400);
+        if (!waits) hush();
       }
       if (card && card.gone) card.gone();
       if (name !== 'ask') spot = null;
@@ -84,6 +86,7 @@
       if (!card) return;
       if (card.gone) card.gone();
       card = null;
+      waits = false;
       cardSlot.inert = true;
       RH.motion.leave(cardSlot, 'translateY(-6px) scale(.98)', 150, () => {
         if (card) return;
@@ -104,6 +107,8 @@
     const showing = (el) => !el.hidden && !el.inert;
     const meet = (a, b) => a.left < b.right + 8 && b.left < a.right + 8 && a.top < b.bottom + 8 && b.top < a.bottom + 8;
     let held = false;
+    let freed = 0; // when a message that had to wait came out
+    let waits = false; // it was not seen before the card opened, so it waits for that as well
     function placeNotes() {
       if (showing(toastSlot) || showing(undoSlot)) {
         const { left, right, top, bottom } = act.noteArea();
@@ -116,15 +121,17 @@
         const high = at(top);
         const menu = act.menuRect();
         const open = card && cardSlot.getBoundingClientRect();
+        const under = (r) => (!!menu && meet(r, menu)) || (waits && !!open && meet(r, open));
         const free = (r) => !(menu && meet(r, menu)) && !(open && meet(r, open));
         const spot = [low, high].find(free) || low;
         notes.style.left = spot.left + 'px';
         notes.style.top = spot.top + 'px';
-        hold(!!menu && meet(spot, menu));
+        hold(under(spot));
       } else hold(false);
     }
     function hold(on) {
       if (on === held) return;
+      if (!on) freed = performance.now();
       held = notes.inert = on;
       notes.classList.toggle('held', on);
       for (const t of [toastTime, undoTime]) on ? t.stop() : t.go();
@@ -157,15 +164,17 @@
       RH.motion.leave(el, 'translateY(8px) scale(.97)', 170, () => ((el.hidden = true), after && after(), placeNotes()));
     }
 
-    // buttons: [[label, action, hotkey]]. ms 0 keeps the message until it is replaced or closed. closed():
+    // buttons: [[label, action, hotkey, often]]. often: clicked quickly several times, each click counts. Else a
+    // double click is one click: the second one could already hit a button of the next message. ms 0 keeps the message until it is replaced or closed. closed():
     // the person closed it.
     function toast(text, { buttons = [], ms = 5000, bad = false, closed } = {}) {
       toastSlot.className = 'toast' + (bad ? ' bad' : '');
       toastSlot.replaceChildren(
         h('div', { class: 'say' }, h('span', {}, text),
-          buttons.length ? h('div', { class: 'more' }, buttons.map(([label, run, k]) => h('button', { onclick: run }, label, k ? h('kbd', {}, k) : ''))) : ''),
+          buttons.length ? h('div', { class: 'more' }, buttons.map(([label, run, k, often]) => h('button', { onclick: (e) => (often || e.detail < 2) && run() }, label, k ? h('kbd', {}, k) : ''))) : ''),
         ...(ms ? [] : [h('button', { class: 'icon', 'aria-label': 'Dismiss', onclick: () => (hush(), closed && closed()) }, '\u00d7')])
       );
+      waits = false;
       enterNote(toastSlot);
       toastTime.set(ms);
     }

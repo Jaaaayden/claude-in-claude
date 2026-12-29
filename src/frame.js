@@ -54,7 +54,7 @@
   // Later, so our own work on the box is done first.
   addEventListener('focusin', () => {
     const h = hub();
-    if (h && !el.inert) h.focusIn(el);
+    if (h && !el.inert) page.mine() || h.focusIn(el); // not when we write in the box
     else setTimeout(() => el.inert && document.hasFocus() && hub() && hub().giveBack());
   }, true);
 

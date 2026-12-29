@@ -188,7 +188,7 @@ addEventListener('popstate', () => route());
 const route = () => (editor && makeBox(), open(idNow()));
 
 // The box appears a little after the page, as on the real site.
-setTimeout(makeBox, 200);
+setTimeout(makeBox, (flags.project && flags.project.late) || 200);
 // A deleted project: the page moves on to the list of projects.
 if (flags.project && flags.project.gone) setTimeout(() => history.replaceState({}, '', '/projects'), 300);
 if (flags.wipeBox) setTimeout(makeBox, 900);
