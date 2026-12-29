@@ -185,6 +185,16 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .choice .what { flex: 1; min-width: 0; }
 .choice .what > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choice .what span { color: var(--soft); }
+.body p { margin: 0 0 8px; }
+a { color: inherit; font-weight: 600; text-underline-offset: 2px; border-radius: 3px; }
+.wrong { color: var(--bad); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.steps li { display: flex; gap: 9px; align-items: flex-start; }
+.steps li > div { flex: 1; min-width: 0; }
+.paste { display: flex; gap: 6px; margin: 6px 0; }
+.paste input { margin: 0; min-width: 0; }
+.paste button { flex: none; }
+.where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .checks { display: grid; gap: 10px; }
 .checks h3 { margin: 0; font-size: 13px; font-weight: 600; display: flex; gap: 8px; }
 .checks h3 b { margin-left: auto; font-weight: 600; color: var(--open); white-space: nowrap; }

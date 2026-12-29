@@ -14,6 +14,11 @@ for (const m of ['state', 'view', 'model', 'transform', 'keymap', 'commands'].ma
 const csp = "default-src 'self'; script-src 'self' 'nonce-m'; style-src-elem 'self' 'nonce-m'; style-src-attr 'unsafe-inline'; frame-ancestors 'self'";
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 
+// A guess: nobody of us has seen the real one. It has text fields that are not the message box.
+const project = (p) => p.gone ? '<div id="project"><h1>Page not found</h1></div>' : `<div id="project"><h1>${p.name}</h1><p>All side questions</p>
+<label>Instructions <textarea id="instructions"></textarea></label><div class="files" contenteditable="true">Add text to the files</div>
+<ul><li><a href="/chat/aaaa1111-study-guide">Math study guide</a></li><li><a href="/chat/cccc3333-trip-plan">Trip plan</a></li></ul></div>`;
+
 const html = (flags) => `<!doctype html><html lang="en"${flags.dark ? ' data-mode="dark"' : ''}><head><meta charset="utf-8"><title>Claude</title>
 <link rel="stylesheet" href="/mock/lib/katex/dist/katex.min.css">
 <script nonce="m">window.MOCK = ${JSON.stringify(flags)}</script>
@@ -57,7 +62,7 @@ ${flags.fixed ? 'body { display:block } #app { position:fixed; inset:0; width:10
 <aside><nav aria-label="Sidebar"><b>Claude (mock)</b><a href="/new">New chat</a><a href="/chat/aaaa1111-study-guide">Math study guide</a><a href="/chat/cccc3333-trip-plan">Trip plan</a></nav></aside>
 <main><header><button id="opener" data-testid="sidebar-compact-trigger" aria-label="Open sidebar">&#9776;</button><span id="title" data-testid="chat-title-menu"></span><button data-testid="side-panel-toggle" id="pane">Panel</button></header>
 <div id="corner" class="home" hidden><button aria-label="Snow">&#10052;</button><button aria-label="Incognito">&#9786;</button></div>
-<div id="hello" class="home" hidden><h1>Hey there, person</h1></div><canvas id="snow" class="home" hidden></canvas>
+${flags.project ? project(flags.project) : '<div id="hello" class="home" hidden><h1>Hey there, person</h1></div>'}<canvas id="snow" class="home" hidden></canvas>
 <div id="list"><div id="rows"></div></div>
 <div id="recent" class="home" hidden><div><span>Recent artifacts</span><a href="/new">View all</a></div><div><a href="/new">Japan trip guide</a><a href="/new">Error analysis review</a></div></div>
 ${flags.notice ? '<div id="limit">You are close to your limit. It resets at 3 pm.</div>' : ''}
@@ -66,7 +71,8 @@ ${flags.noBox ? '' : '<fieldset><div id="box"></div><div id="tools"><button id="
 <script type="module" src="/mock/page.js"></script></body></html>`;
 
 function makeSite() {
-  const site = { sent: [], models: [], requests: [], flags: {}, chats: structuredClone(chats) };
+  // projects: id -> { name, noBox, gone, inside }. inside: its chats keep the project in their address.
+  const site = { sent: [], models: [], requests: [], flags: {}, projects: {}, inProject: {}, chats: structuredClone(chats) };
   let n = 0;
   const json = (route, body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -77,10 +83,11 @@ function makeSite() {
     site.requests.push(req.method() + ' ' + url.pathname);
     if (url.hostname !== 'claude.ai') return route.abort();
     if (url.pathname === '/mock/send') {
-      const { id, text, model } = JSON.parse(req.postData());
+      const { id, text, model, project } = JSON.parse(req.postData());
       site.sent.push(text);
       site.models.push(model);
       const key = id || 'bbbb000' + ++n + '-side-question';
+      if (!id && project) site.inProject[key] = project;
       const chat = (site.chats[key] = site.chats[key] || { title: text.slice(0, 40).split('\n')[0], messages: [] });
       const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
       chat.messages.push({ role: 'user', html: '<p>' + safe + '</p>' }, { role: 'assistant', html: answer(text) });
@@ -92,8 +99,11 @@ function makeSite() {
       const file = path.join(modules, url.pathname.slice(10));
       return route.fulfill({ contentType: types[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
     }
+    const at = /^\/project\/([\w-]+)/.exec(url.pathname);
+    const own = at && { id: at[1], ...(site.projects[at[1]] || { gone: true }) };
+    const flags = own ? { ...site.flags, project: own, noBox: site.flags.noBox || !!own.noBox || !!own.gone } : site.flags;
     if (req.resourceType() !== 'document') return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': site.flags.deny ? csp.replace("ancestors 'self'", "ancestors 'none'") : csp }, body: html(site.flags) });
+    return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': site.flags.deny ? csp.replace("ancestors 'self'", "ancestors 'none'") : csp }, body: html(flags) });
   };
   return site;
 }

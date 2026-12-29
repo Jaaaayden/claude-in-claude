@@ -58,7 +58,7 @@
       dock.style.maxHeight = Math.max(120, area.bottom - area.top) + 'px';
     }
 
-    function open(name, title, body, foot, key) {
+    function openCard(name, title, body, foot, key) {
       if (!card) {
         before = act.focusNow();
         hush(); // small windows have no room for both
@@ -157,13 +157,14 @@
       RH.motion.leave(el, 'translateY(8px) scale(.97)', 170, () => ((el.hidden = true), after && after(), placeNotes()));
     }
 
-    // buttons: [[label, action, hotkey]]. ms 0 keeps the message until it is replaced or closed.
-    function toast(text, { buttons = [], ms = 5000, bad = false } = {}) {
+    // buttons: [[label, action, hotkey]]. ms 0 keeps the message until it is replaced or closed. closed():
+    // the person closed it.
+    function toast(text, { buttons = [], ms = 5000, bad = false, closed } = {}) {
       toastSlot.className = 'toast' + (bad ? ' bad' : '');
       toastSlot.replaceChildren(
         h('div', { class: 'say' }, h('span', {}, text),
           buttons.length ? h('div', { class: 'more' }, buttons.map(([label, run, k]) => h('button', { onclick: run }, label, k ? h('kbd', {}, k) : ''))) : ''),
-        ...(ms ? [] : [h('button', { class: 'icon', 'aria-label': 'Dismiss', onclick: hush }, '\u00d7')])
+        ...(ms ? [] : [h('button', { class: 'icon', 'aria-label': 'Dismiss', onclick: () => (hush(), closed && closed()) }, '\u00d7')])
       );
       enterNote(toastSlot);
       toastTime.set(ms);
@@ -232,7 +233,7 @@
             h('small', {}, lost[i] ? 'Not on the page right now' : p.path.join(' > ') || 'No heading above it')),
           h('button', { class: 'icon', 'aria-label': 'Remove passage ' + (i + 1), title: 'Remove', onclick: () => act.dropPassage(i) }, '\u00d7'))
       );
-      open('tray', many(passages.length, 'passage'), h('div', { class: 'body' }, h('ul', { class: 'quotes' }, list)), [
+      openCard('tray', many(passages.length, 'passage'), h('div', { class: 'body' }, h('ul', { class: 'quotes' }, list)), [
         h('button', { class: 'go', onclick: () => act.ask() }, 'Ask about these'),
         h('button', { onclick: () => act.into() }, 'Add to a side chat'),
         h('span', { class: 'grow' }),
@@ -272,12 +273,12 @@
         busy = go.disabled = false;
         go.textContent = 'Open side chat';
       }
-      open('ask', 'Ask about ' + many(passages.length, 'passage'),
+      openCard('ask', 'Ask about ' + many(passages.length, 'passage'),
         h('div', { class: 'body' },
           h('label', { htmlFor: 'q' }, 'Your question'), question,
           h('label', { htmlFor: 's', class: 'named' }, 'Name of the side chat', h('i', {}, 'from your selection, optional')), name,
           h('fieldset', { class: 'modes' }, h('legend', {}, 'What Claude gets to read'), modes)),
-        [go, h('span', { class: 'hint' }, 'Then press Send there')],
+        [go, h('span', { class: 'hint' }, act.project()?.on ? 'In ' + RH.projectLabel(act.project()) + '. Then press Send there' : 'Then press Send there')],
         (e, at) => {
           if (e.key !== 'Enter' || e.isComposing || e.shiftKey || at.localName === 'button') return false;
           submit();
@@ -307,7 +308,7 @@
       };
       const choose = what && h('fieldset', { class: 'modes' }, h('legend', {}, 'What to bring'), what.map(([v, label]) =>
         h('label', {}, h('input', { type: 'radio', name: 'what', value: v, checked: v === value, onchange: () => { value = v; } }), label)));
-      open('pick', title, h('div', { class: 'stack' }, choose && h('div', { class: 'body' }, choose), list), [h('span', { class: 'hint' }, hint)], (e, on) => {
+      openCard('pick', title, h('div', { class: 'stack' }, choose && h('div', { class: 'body' }, choose), list), [h('span', { class: 'hint' }, hint)], (e, on) => {
         if (e.ctrlKey || e.altKey || e.metaKey) return false;
         const digit = /^[1-9]$/.test(e.key) && +e.key <= rows.length ? +e.key - 1 : -1;
         if (digit >= 0) take(digit);
@@ -319,6 +320,43 @@
         return true;
       });
       draw();
+    }
+
+    // --- the project for new side chats ---
+    function showProject() {
+      const now = act.project();
+      const here = act.projectHere();
+      const on = now && now.on;
+      const label = now && RH.projectLabel(now);
+      const link = h('input', { id: 'p', type: 'text', placeholder: 'e.g. https://claude.ai/project/0190\u2026', oninput: () => (why.hidden = true) });
+      const why = h('p', { class: 'hint wrong', role: 'alert', hidden: true }, 'That is not the link of a project, e.g. https://claude.ai/project/0190\u2026');
+      const take = (id, name) => (close(), act.useProject(id, name));
+      const paste = () => {
+        const id = RH.projectId(link.value);
+        if (id) return take(id, here && here.id === id ? here.name : now && now.id === id ? now.name : '');
+        why.hidden = false;
+        link.focus();
+      };
+      const other = here && !(on && here.id === now.id) && h('button', { class: 'go', onclick: () => take(here.id, here.name) }, 'Use this project');
+      const open = (url, text) => h('a', { href: url, target: '_blank', rel: 'noreferrer' }, text);
+      const step = (n, ...kids) => h('li', {}, h('span', { class: 'num' }, String(n)), h('div', {}, kids));
+      const pasteRow = h('div', { class: 'paste' }, link, h('button', { 'data-do': 'paste', onclick: paste }, 'Use'));
+      openCard('project', 'Where new side chats start', h('div', { class: 'body' },
+        on
+          ? [h('p', {}, 'In ', h('b', {}, label), '. ', open(RH.projectUrl(now.id), 'Open it')),
+            h('p', { class: 'hint' }, 'Leave its instructions and files empty: Claude would read them in every side chat.'),
+            h('label', { htmlFor: 'p' }, 'Another project\u2019s link'), pasteRow, why]
+          : [h('p', {}, 'As normal chats. One project can keep them together:'),
+            h('ol', { class: 'steps' },
+              step(1, 'Go to ', open('https://claude.ai/projects', 'your projects'), ' and make a new one, e.g. \u201cSide chats\u201d.'),
+              step(2, 'On its page click \u201cUse this project\u201d, or paste its link here:', pasteRow, why))]),
+      other || now ? [other, now && h('button', { 'data-do': 'turn', class: on || other ? '' : 'go', onclick: () => (close(), act.turnProject(!on)) }, on ? 'Turn off' : 'Use ' + label + ' again')] : null,
+      (e, at) => {
+        if (e.key !== 'Enter' || at !== link) return false;
+        paste();
+        return true;
+      });
+      (other || link).focus();
     }
 
     // --- hotkeys ---
@@ -334,7 +372,7 @@
         ]));
         if (rec) grid.querySelector('.rec').focus();
       };
-      open('keys', 'Hotkeys', h('div', { class: 'body' }, grid, note), [
+      openCard('keys', 'Hotkeys', h('div', { class: 'body' }, grid, note), [
         h('span', { class: 'grow' }),
         h('button', { class: 'plain', onclick: () => { act.setKeys(RH.defaultKeys()); rec = null; draw(); } }, 'Reset'),
       ], (e) => {
@@ -368,7 +406,7 @@
       const report = () =>
         location.pathname.replace(/[\w-]{20,}/, '<id>') + '\nroom: ' + innerWidth + ' wide, panel ' + act.about() + '\n' +
         items.map((it) => it.name + ': ' + it.options.map((o) => o.css + ' = ' + o.count).join(', ')).join('\n');
-      open('check', 'Check this page', h('div', { class: 'body checks' },
+      openCard('check', 'Check this page', h('div', { class: 'body checks' },
         h('p', { class: 'hint' }, 'Open a chat with an answer first. "No match" means a line to fix in src/selectors.js.'), list), [
         h('button', { class: 'go', onclick: async () => toast((await RH.page.copy(report())) ? 'Report copied' : 'Could not copy', { ms: 3000 }) }, 'Copy report'),
         h('button', { onclick: showCheck }, 'Check again'),
@@ -393,6 +431,6 @@
 
     addEventListener('resize', place);
 
-    return { dock, notes, place, placeNotes, close, toast, hush, undo, takeBack, setReady, setCount, showTray, showAsk, showPicker, showKeys, showCheck, key, name: () => card && card.name, rect: () => cardSlot.getBoundingClientRect() };
+    return { dock, notes, place, placeNotes, close, toast, hush, undo, takeBack, setReady, setCount, showTray, showAsk, showPicker, showProject, showKeys, showCheck, key, name: () => card && card.name, rect: () => cardSlot.getBoundingClientRect() };
   };
 })();

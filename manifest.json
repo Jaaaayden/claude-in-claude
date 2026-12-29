@@ -34,6 +34,7 @@
         "src/lib/usage.js",
         "src/lib/savings.js",
         "src/lib/tree.js",
+        "src/lib/project.js",
         "src/lib/place.js",
         "src/lib/keys.js",
         "src/motion.js",

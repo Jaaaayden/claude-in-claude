@@ -3,6 +3,7 @@
 //   passage: { anchor, role, text, path, scroll, in }   in: id of the chat it was picked from
 //   A node without a parent is an ordinary chat that side chats were opened from.
 //   seed: text for the message box, as last edited, kept until the chat is sent. usage: see usage.js.
+//   plain: its project could not be used, so it starts as a normal chat. See project.js.
 //   tree.old: seeds of removed side chats that were never sent. claude.ai may still hold them as a draft.
 (function (root, make) {
   const dep = typeof module === 'object' && module.exports ? require('./usage.js') : root.RH;
@@ -67,7 +68,7 @@
     const first = new Map();
     const into = {};
     for (const n of inOrder(tree.nodes)) {
-      const key = !n.parent && n.url && chatKey(n.url, pattern);
+      const key = !n.parent && n.url && chatId(chatKey(n.url, pattern));
       if (!key) continue;
       if (first.has(key)) into[n.id] = first.get(key);
       else first.set(key, n.id);
@@ -145,8 +146,10 @@
     }
   }
 
+  // The same chat can be at /chat/<id> and, in a project, at /project/<project>/chat/<id>.
+  const chatId = (key) => (key ? key.slice(key.lastIndexOf('/') + 1) : null);
   const nodeByKey = (tree, key, pattern) =>
-    (key && Object.values(tree.nodes).find((n) => n.url && chatKey(n.url, pattern) === key)) || null;
+    (key && Object.values(tree.nodes).find((n) => n.url && chatId(chatKey(n.url, pattern)) === chatId(key))) || null;
 
-  return { emptyTree, migrateTree, addNode, editNode, removeNode, restoreNodes, mergeTwins, strays, childrenOf, pathOf, rootOf, isUnder, numberOf, sideChats, groupsOf, chatKey, nodeByKey };
+  return { emptyTree, migrateTree, addNode, editNode, removeNode, restoreNodes, mergeTwins, strays, childrenOf, pathOf, rootOf, isUnder, numberOf, sideChats, groupsOf, chatKey, chatId, nodeByKey };
 });

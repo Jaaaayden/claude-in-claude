@@ -22,6 +22,13 @@
         'main textarea',
       ],
     },
+    projectBox: {
+      what: "Message box on a project's own page",
+      absent: true,
+      verified: false,
+      seen: 'never seen: hoped to be the same as in a chat. Kept strict, since that page may have other text fields, e.g. its instructions',
+      css: ['[data-testid="chat-input"][contenteditable="true"]', '[data-testid="chat-input"] [contenteditable="true"]', 'div.ProseMirror[contenteditable="true"]'],
+    },
     assistantMessage: {
       what: "Claude's answers",
       verified: '2026-12-27',

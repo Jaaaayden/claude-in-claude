@@ -263,7 +263,8 @@
     const search = h('input', { type: 'text', class: 'search', placeholder: 'Search, e.g. algebra', 'aria-label': 'Search side chats', oninput: () => act.search(search.value) });
     const rowsBox = h('div', { class: 'rows', role: 'tree', 'aria-label': 'Side chats' });
     const scope = h('div', { class: 'scope', role: 'group', 'aria-label': 'Which side chats' });
-    list.append(h('div', { class: 'top' }, scope, search), rowsBox, h('div', { class: 'foot' }, h('span', { class: 'grow' }),
+    const projectButton = h('button', { class: 'plain where', 'data-do': 'project', title: 'Where new side chats start', onclick: () => act.showProject() });
+    list.append(h('div', { class: 'top' }, scope, search), rowsBox, h('div', { class: 'foot' }, projectButton, h('span', { class: 'grow' }),
       h('button', { class: 'plain', onclick: () => act.showKeys() }, 'Hotkeys'), h('button', { class: 'plain', onclick: () => act.showCheck() }, 'Check this page')));
 
     let scopeWas = null;
@@ -275,6 +276,7 @@
       const rows = rowsNow();
       if (!rows.some((r) => r.id === picked)) picked = (rows.find((r) => r.id === s.active) || rows[0] || {}).id || null;
       search.hidden = !s.all;
+      projectButton.textContent = s.project && s.project.on ? 'New ones start in ' + RH.projectLabel(s.project) : 'Keep them in one project';
       if (search.value !== s.query) search.value = s.query;
       redraw(scope, () => [['This conversation', false], ['All conversations', true]].map(([label, all]) =>
         h('button', { 'data-key': label, 'aria-pressed': String(s.all === all), onclick: () => act.showAll(all) }, label)));

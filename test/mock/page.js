@@ -9,7 +9,8 @@ import { Schema } from 'prosemirror-model';
 import { keymap } from 'prosemirror-keymap';
 import { baseKeymap } from 'prosemirror-commands';
 
-const flags = window.MOCK; // { noBox, dark, wipeBox, draft, slow, deny }
+const flags = window.MOCK; // { noBox, dark, wipeBox, draft, slow, deny, project }
+const idNow = () => (location.pathname.match(/\/chat\/([\w-]+)/) || [])[1] || null; // also /project/<id>/chat/<id>
 const $ = (s) => document.querySelector(s);
 const list = $('#list');
 const inner = $('#rows');
@@ -74,12 +75,13 @@ function makeBox() {
 async function send() {
   const text = typed().trim();
   if (!text) return;
-  const id = location.pathname.startsWith('/chat/') ? location.pathname.slice(6) : null;
-  const got = await (await fetch('/mock/send', { method: 'POST', body: JSON.stringify({ id, text, model: $('#model').getAttribute('aria-label').slice(7) }) })).json();
+  const id = idNow();
+  const got = await (await fetch('/mock/send', { method: 'POST', body: JSON.stringify({ id, text, project: flags.project && flags.project.id, model: $('#model').getAttribute('aria-label').slice(7) }) })).json();
   editor.dispatch(editor.state.tr.delete(0, editor.state.doc.content.size));
   clearTimeout(keep);
   localStorage.removeItem(draftKey());
-  if (!id) history.pushState({}, '', '/chat/' + got.id);
+  if (!id) history.pushState({}, '', (flags.project && flags.project.inside ? location.pathname : '') + '/chat/' + got.id);
+  if ($('#project')) $('#project').hidden = true;
   await open(got.id, true);
 }
 
@@ -131,7 +133,7 @@ async function open(id, stream) {
   $('header').hidden = !id;
   chat = id ? await (await fetch('/mock/chat/' + id)).json() : null;
   if (chat && chat.error) chat = null;
-  document.title = (chat ? chat.title : 'New chat') + ' - Claude';
+  document.title = (chat ? chat.title : flags.project ? flags.project.name : 'New chat') + ' - Claude';
   $('#title').textContent = chat ? chat.title : '';
   document.body.classList.toggle('empty', !chat);
   inner.replaceChildren();
@@ -183,10 +185,12 @@ document.querySelectorAll('nav a').forEach((a) => a.addEventListener('click', (e
   route();
 }));
 addEventListener('popstate', () => route());
-const route = () => (editor && makeBox(), open(location.pathname.startsWith('/chat/') ? location.pathname.slice(6) : null));
+const route = () => (editor && makeBox(), open(idNow()));
 
 // The box appears a little after the page, as on the real site.
 setTimeout(makeBox, 200);
+// A deleted project: the page moves on to the list of projects.
+if (flags.project && flags.project.gone) setTimeout(() => history.replaceState({}, '', '/projects'), 300);
 if (flags.wipeBox) setTimeout(makeBox, 900);
 await route();
 const pen = $('#snow').getContext('2d');

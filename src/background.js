@@ -1,6 +1,6 @@
 // Owns the map, and knows which tab shows which chat. Talks only to our own content script: no
 // requests to claude.ai. Side chats in the panel are run by main.js; this file only stores them.
-importScripts('selectors.js', 'lib/usage.js', 'lib/tree.js', 'lib/place.js', 'lib/savings.js');
+importScripts('selectors.js', 'lib/usage.js', 'lib/tree.js', 'lib/project.js', 'lib/place.js', 'lib/savings.js');
 const RH = globalThis.RH;
 
 // tree lives in storage.local. The rest lives in storage.session, which Chrome empties when it quits,
@@ -77,8 +77,8 @@ async function showing(s, id) {
   if (tab.discarded || tab.status === 'loading') return true;
   try {
     const { url } = await tell(at.tab, { op: 'where' });
-    const want = keyOf(s.tree.nodes[id].url);
-    return !want || keyOf(url) === want;
+    const want = RH.chatId(keyOf(s.tree.nodes[id].url));
+    return !want || RH.chatId(keyOf(url)) === want;
   } catch {
     return false;
   }
@@ -114,7 +114,7 @@ const ops = {
       if (!node.parent) s.tree = RH.editNode(s.tree, id, { url: addressOf(m.url) });
       else out.check = node.seed;
     } else if (node && node.parent && !node.url && node.seed) {
-      out.fill = { seed: node.seed, subject: node.subject };
+      out.fill = { seed: node.seed, subject: node.subject, plain: node.plain };
     }
     const tab = sender.tab.id;
     if (s.todo[tab]) {
@@ -154,12 +154,12 @@ const ops = {
     else if (!m.framed) bind(s, null, sender.tab);
   },
 
-  // Small facts: { model } | { seed } | { understood }
+  // Small facts: { model } | { seed } | { understood } | { plain }
   async note(s, m) {
     const node = s.tree.nodes[m.id];
     if (!node) return;
     if (m.model) s.tree = RH.editNode(s.tree, m.id, { usage: RH.withModel(node.usage || RH.newUsage({ at: node.at, mode: node.mode }), m.model) });
-    for (const f of ['seed', 'understood']) if (f in m) s.tree = RH.editNode(s.tree, m.id, { [f]: m[f] });
+    for (const f of ['seed', 'understood', 'plain']) if (f in m) s.tree = RH.editNode(s.tree, m.id, { [f]: m[f] });
   },
 
   // Passages or a link went into a side chat's message box. text: what was put there.
@@ -180,7 +180,8 @@ const ops = {
     const node = s.tree.nodes[m.id];
     if (!node.url && !node.seed) throw new Error('That chat was never saved, so it cannot be opened again');
     s.tree = RH.editNode(s.tree, m.id, { understood: false });
-    bind(s, m.id, await newWindow(s, node.url || RH.NEW_CHAT_URL, sender.tab, m.screen), true);
+    const { project } = await chrome.storage.local.get('project');
+    bind(s, m.id, await newWindow(s, node.url || RH.startUrl(project, node, RH.NEW_CHAT_URL), sender.tab, m.screen), true);
   },
 
   // Back into the panel: close its window.

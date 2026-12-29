@@ -52,7 +52,7 @@ async function makePerson(options) {
     await page.waitForTimeout(1600); // our own checks on the box are over
     me.pressed.push(await boxText(page));
     await page.click('#send');
-    await page.waitForFunction(() => location.pathname.startsWith('/chat/') && document.querySelector('[data-is-streaming=false]') && !document.querySelector('[data-is-streaming=true]'));
+    await page.waitForFunction(() => location.pathname.includes('/chat/') && document.querySelector('[data-is-streaming=false]') && !document.querySelector('[data-is-streaming=true]'));
     await page.waitForTimeout(900);
   };
   return me;

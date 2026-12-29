@@ -37,6 +37,17 @@ wide enough, else stacked. The main text moves to the left.
 - **List**: all side chats, also those of other conversations, with search. Arrows move, Enter opens, J goes to the
   source, D marks it as done, Del removes it and Undo or Ctrl+Z brings it back (the chat itself stays on claude.ai).
 
+### Keep side chats in one project
+
+New side chats can start in one Claude project of yours, so they stay together.
+
+1. In Claude, open Projects and make a new one, e.g. "Side chats". Leave its instructions and files empty, or Claude reads
+   them in every side chat.
+2. On its page click "Use this project". Or paste its link under List > "Keep them in one project".
+
+The same place shows which project is used, and turns it off. If its page has no message box, or it was deleted, the side
+chat starts as a normal chat and says so. Side chats you already have stay where they are.
+
 | Key | Does |
 |---|---|
 | Alt+Q | Asks about the selection, or about everything picked, in a new side chat |
@@ -61,14 +72,16 @@ If claude.ai ever refuses to load inside a frame, side chats open in small windo
 
 ## Permissions
 
-- `storage`: keeps the map, picked passages, hotkeys and layout on this computer.
+- `storage`: keeps the map, picked passages, hotkeys, layout and the chosen project on this computer.
 - `https://claude.ai/*` (content script): reads the passages you pick and fills the message box. It also runs in
   frames, for the chats in the panel; in any other frame it does nothing.
 
 ## Limits
 
 - Text only: images and files are not carried along.
-- Side chats show up in Claude's own Recents.
+- Side chats are chats of your account, so Claude lists them. Whether it also lists those of a project in Recents was not
+  checked: one user report of June 2026 says so.
+- The project page was never seen by this code's author. What it expects there is `projectBox` in `src/selectors.js`.
 - The side chats on show stay loaded, and at least three; an older one loads again when you open it.
 - A passage that changed, or that appears twice, is reported and not jumped to.
 - "The whole chat so far" takes up to about 40,000 characters, the newest first. In a long chat it scrolls through once

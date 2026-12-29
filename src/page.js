@@ -25,7 +25,8 @@
     return [];
   }
 
-  const messageBox = () => matches('messageBox').filter(shown).pop() || null;
+  const onProjectPage = () => RH.onProject(location.href, RH.projectId(location.href));
+  const messageBox = () => matches(onProjectPage() ? 'projectBox' : 'messageBox').filter(shown).pop() || null;
 
   // The message box with everything around it that belongs to it: model picker, Send.
   function composer() {
@@ -107,6 +108,7 @@ body > * { max-width: 100% !important; }` : '');
     }
   }
 
+  const rawTitle = () => document.title;
   const chatTitle = () => document.title.replace(RH.TITLE_SUFFIX, '').trim() || 'Chat';
 
   // --- messages and passages --------------------------------------------------------------------
@@ -563,7 +565,7 @@ body > * { max-width: 100% !important; }` : '');
     });
 
   RH.page = {
-    messageBox, composer, boxArea, regions, note, chatSoFar, readChat, shown, viewArea, isDark, chatTitle, modelName, answering, lastAnswer, textIn, unsent, sameText, takeOut, column, style, giveRoom,
+    messageBox, composer, boxArea, regions, note, chatSoFar, readChat, shown, viewArea, isDark, chatTitle, rawTitle, modelName, answering, lastAnswer, textIn, unsent, sameText, takeOut, column, style, giveRoom,
     messages, selected, selectionRect: () => (getSelection().isCollapsed ? null : getSelection().getRangeAt(0).getBoundingClientRect()), clearSelection: () => getSelection().removeAllRanges(), locate, refreshed, paint, goTo, fill, showSend, copy, check, waitFor, sleep,
   };
 })();
