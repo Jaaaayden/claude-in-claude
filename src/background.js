@@ -98,7 +98,8 @@ async function isThere(tab, id) {
 
 async function bringForward(at) {
   await chrome.tabs.update(at.tab, { active: true });
-  await chrome.windows.update(at.window, { focused: true });
+  const { state } = await chrome.windows.get(at.window);
+  await chrome.windows.update(at.window, state === 'minimized' ? { focused: true, state: 'normal' } : { focused: true });
 }
 
 async function newWindow(s, url, fromTab, screen) {

@@ -239,8 +239,8 @@
   }
 
   // Has the person typed somewhere else since this side chat was opened? Then the keys stay there: a chat that
-  // is ready only now must not take the focus.
-  const elsewhere = (f, since) => [page, ...[...frames.values()].filter((x) => x !== f && x.side).map((x) => x.side.page)].some((p) => p.typedAt() > since);
+  // is ready only now must not take the focus. f null: is it a side chat they typed in, not this page?
+  const elsewhere = (f, since) => [f && page, ...[...frames.values()].filter((x) => x !== f && x.side).map((x) => x.side.page)].some((p) => p && p.typedAt() > since);
 
   // Puts the question in a new side chat, or shows an old one.
   function setUp(f, side) {
@@ -286,6 +286,7 @@
     // The person clicked or typed in a frame.
     focusIn(el) {
       lastFocus = el;
+      sideFocusAt = Date.now();
       panel.closeMenu();
       const f = frameOf(el);
       if (f && isUp(f.id)) act.focusChat(f.id);
@@ -623,10 +624,12 @@
   }
   // Where the person last put the focus: an element, a side chat's frame, or null for the plain page.
   let lastFocus = null;
+  let sideFocusAt = 0; // when a side chat last took it
   addEventListener('pointerdown', () => (lastFocus = null), true);
   addEventListener('focusin', (e) => {
     const el = e.composedPath()[0];
-    if (el.localName !== 'iframe') lastFocus = el;
+    if (el.localName === 'iframe' || (page.mine() && lastFocus?.localName === 'iframe')) return; // see putBack
+    lastFocus = el;
   }, true);
   function giveBack() {
     const el = lastFocus;
@@ -1204,8 +1207,10 @@
     }
     await settle();
     if (!onAim(aim)) return lost(MOVED, text);
-    if (panel.covers()) closePanel(true);
-    const how = await page.fill(text, { since: aim.since, meant: () => onAim(aim) });
+    // They may have gone to a side chat by now, to type there. It stays open, and the keys stay there.
+    const busyThere = () => elsewhere(null, aim.since) || (lastFocus?.localName === 'iframe' && sideFocusAt > aim.since);
+    if (panel.covers() && !busyThere()) closePanel(true);
+    const how = await page.fill(text, { since: aim.since, meant: () => onAim(aim), after: () => (busyThere() ? giveBack() : (lastFocus = page.messageBox())) });
     const back = tree.nodes[from] ? [['Back to side chat', () => (cards.hush(), openChat(from)), keys.source]] : [];
     const ok = await tellFilled(how, text, 'Added to the main chat\u2019s message box', { buttons: back, name: 'the main chat', again: () => once('again', () => putBack(text, from, { self: aim.self, since: Date.now() }, done)) });
     if (ok) done();

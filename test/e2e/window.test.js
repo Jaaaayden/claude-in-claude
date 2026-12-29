@@ -112,8 +112,9 @@ test('3: minimized and scrolled up: never an older answer', async () => {
   assert.ok(!text.includes('Slopes'));
   if (told) {
     await ui(main, '.toast button:has-text("Go to window")').click();
-    await windows('normal');
-    await sleep(800);
+    await sleep(1200);
+    const states = await me.ctx.serviceWorkers()[0].evaluate(async () => (await chrome.windows.getAll({ windowTypes: ['popup'] })).map((w) => w.state));
+    assert.deepEqual(states, ['normal']); // it came back by itself
     await main.bringToFront();
     await me.use('answer', 'Long');
     await waitBox(main, 'Where the formula comes from');
