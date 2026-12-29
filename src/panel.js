@@ -370,12 +370,12 @@
     // A click elsewhere closes an open menu.
     shadow.addEventListener('pointerdown', (e) => {
       const menu = panes.menuEl();
-      if (menu && !menu.contains(e.target) && !e.target.closest('[data-do=more]')) panes.closeMenu();
+      if (menu && !menu.contains(e.target) && !e.target.closest('[aria-haspopup=menu]')) panes.closeMenu();
     }, true);
 
     return {
       el, open, close, render, setPanes, canHold, key, focusList, setWidth, check, setStacked, refocus, setSizes: panes.setSizes,
-      addFrame: panes.addFrame, dropFrame: panes.dropFrame, say: panes.say, paneRect: panes.rect, closeMenu: panes.closeMenu,
+      addFrame: panes.addFrame, dropFrame: panes.dropFrame, say: panes.say, paneRect: panes.rect, closeMenu: panes.closeMenu, askUse: panes.askUse,
       setColumn: (width) => (wanted = width),
       isOpen: () => shown,
       menuRect: () => panes.menuEl()?.getBoundingClientRect() || null,

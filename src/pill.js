@@ -19,8 +19,9 @@
 .pill kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; color: var(--p-key); margin-left: 6px; border: 0; padding: 0; background: none; }
 `;
 
-  // look(): { keys, more } or null when Rabbit Hole is not there. more: there is a side chat to add to.
-  // go(what): 'ask', 'into' or 'add'.
+  // look(): { keys, more, back } or null when Rabbit Hole is not there. more: there is a side chat to add to.
+  // back: this is a side chat in a window of its own, without our panel around it.
+  // go(what): 'ask', 'into', 'add' or 'back'.
   RH.makePill = function (shadow, look, go) {
     const el = document.createElement('div');
     el.className = 'pill';
@@ -77,6 +78,7 @@
       if (!now || !RH.page.messages().some((m) => range.intersectsNode(m.el)) || RH.page.messageBox()?.contains(range.startContainer)) return hide();
       const was = el.hidden;
       el.replaceChildren(
+        ...(now.back ? [button('Use in main chat', now.keys.back, 'back', 'Puts this into the main chat\u2019s message box')] : []),
         button('Ask on the side', now.keys.ask, 'ask', 'Opens a side chat about this'),
         ...(now.more ? [button('Add to\u2026', now.keys.into, 'into', 'Adds this to a side chat you have')] : []),
         button('Pick', now.keys.add, 'add', 'Keeps this, so you can ask about several passages at once'));

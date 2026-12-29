@@ -71,7 +71,7 @@
     return name && name.length <= 60 ? name : null;
   }
   const answering = () => matches('answering').length > 0;
-  const textIn = (el) => RH.toText(el, hiddenLead(el));
+  const textIn = (el, role) => RH.toText(el, hiddenLead(el), role === 'user');
   const lastAnswer = () => {
     const last = messages().filter((m) => m.role === 'assistant').pop();
     return last ? textIn(last.el) : '';
@@ -169,7 +169,7 @@ body > * { max-width: 100% !important; }` : '');
     return from === -1 ? null : { from, to };
   }
 
-  function textOf(range) {
+  function textOf(range, role) {
     const at = range.commonAncestorContainer;
     const el = at.nodeType === 1 ? at : at.parentElement;
     const pre = el.closest('pre');
@@ -177,7 +177,7 @@ body > * { max-width: 100% !important; }` : '');
       const lang = ((pre.querySelector('code') || pre).className.match(/language-([\w+#-]+)/) || [])[1];
       return RH.fenceCode(range.toString(), lang);
     }
-    return RH.toText(range.cloneContents());
+    return RH.toText(range.cloneContents(), null, role === 'user');
   }
 
   // Everything kept about a passage: how to find it again, its text, and the text around it.
@@ -185,19 +185,24 @@ body > * { max-width: 100% !important; }` : '');
     const anchor = RH.makeAnchor(flat.text, span.from, span.to);
     if (!anchor) return null;
     const sec = RH.sectionAt(flat, flat.text.indexOf(anchor.quote, span.from));
-    const section = sec.to > sec.from ? textOf(rangeOf(flat, sec.from, sec.to)) : '';
+    const section = sec.to > sec.from ? textOf(rangeOf(flat, sec.from, sec.to), msg.role) : '';
     return {
       anchor,
       role: msg.role,
-      text: textOf(rangeOf(flat, span.from, span.to)),
+      text: textOf(rangeOf(flat, span.from, span.to), msg.role),
       path: sec.path,
       section,
-      answer: msg.role === 'page' ? section : RH.toText(msg.el, hiddenLead(msg.el)),
+      answer: msg.role === 'page' ? section : textIn(msg.el, msg.role),
       scroll: scrollShare(msg.el),
     };
   }
 
-  // The selected passage, or { error }.
+  function partOf(msg, range) {
+    const flat = RH.flatten(msg.el, hiddenLead(msg.el));
+    const span = spanOf(flat, range);
+    return span ? textOf(rangeOf(flat, span.from, span.to), msg.role) : '';
+  }
+  // The selected passage, or { error }. all: the whole selection, also when it runs over several messages.
   function selected() {
     const sel = getSelection();
     if (!sel.rangeCount || sel.isCollapsed) return { error: 'Select some text first, e.g. one line of a proof' };
@@ -211,7 +216,7 @@ body > * { max-width: 100% !important; }` : '');
       const flat = RH.flatten(msg.el, hiddenLead(msg.el));
       const span = spanOf(flat, range);
       const passage = span && describe(msg, flat, span);
-      if (passage) return { passage, cut: touched.length > 1 };
+      if (passage) return { passage, cut: touched.length > 1, all: touched.length > 1 ? touched.map((m) => partOf(m, range)).filter(Boolean).join('\n\n') : passage.text };
     }
     return { error: 'No readable text in that selection' };
   }
@@ -274,7 +279,7 @@ body > * { max-width: 100% !important; }` : '');
     const list = now.map(({ el, role }) => {
       const n = el.textContent.length;
       const old = texts.get(el);
-      const text = old && old[0] === n ? old[1] : textIn(el);
+      const text = old && old[0] === n ? old[1] : textIn(el, role);
       texts.set(el, [n, text]);
       return { role, text, id: role + text.slice(0, 80) };
     }).filter((m) => m.text);
@@ -320,6 +325,25 @@ body > * { max-width: 100% !important; }` : '');
     }
     if (mine === search) s.scrollTop = home;
     return chatSoFar();
+  }
+
+  // The newest answer. In a long chat that is scrolled up it is not on the page: then it goes to the end for
+  // a moment, and back.
+  async function latest() {
+    const first = messages()[0];
+    if (!first) return { answer: '' };
+    search++; // no jump at the same time
+    const s = scrollerOf(first.el);
+    const home = s.scrollTop;
+    const low = () => s.scrollHeight - s.clientHeight;
+    const away = low() - home > 2;
+    for (let i = 0; away && i < 15 && (i < 2 || low() - s.scrollTop > 2); i++) {
+      s.scrollTop = low();
+      await sleep(80);
+    }
+    const answer = lastAnswer();
+    if (away) s.scrollTop = home;
+    return { answer };
   }
 
   function paint(name, ranges) {
@@ -565,7 +589,7 @@ body > * { max-width: 100% !important; }` : '');
     });
 
   RH.page = {
-    messageBox, composer, boxArea, regions, note, chatSoFar, readChat, shown, viewArea, isDark, chatTitle, rawTitle, modelName, answering, lastAnswer, textIn, unsent, sameText, takeOut, column, style, giveRoom,
+    messageBox, composer, boxArea, regions, note, chatSoFar, readChat, shown, viewArea, isDark, chatTitle, rawTitle, modelName, answering, lastAnswer, latest, textIn, unsent, sameText, takeOut, column, style, giveRoom,
     messages, selected, selectionRect: () => (getSelection().isCollapsed ? null : getSelection().getRangeAt(0).getBoundingClientRect()), clearSelection: () => getSelection().removeAllRanges(), locate, refreshed, paint, goTo, fill, showSend, copy, check, waitFor, sleep,
   };
 })();

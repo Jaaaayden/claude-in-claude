@@ -8,7 +8,7 @@
     add: { what: 'Pick the selected text', key: 'Alt+A' },
     ask: { what: 'Ask about it in a new side chat', key: 'Alt+Q' },
     into: { what: 'Add it to an open side chat', key: 'Alt+W' },
-    back: { what: 'Bring it back to the main chat', key: 'Alt+B' },
+    back: { what: 'Use it in the main chat', key: 'Alt+B' },
     link: { what: 'Add from another side chat', key: 'Alt+L' },
     source: { what: 'Jump between a side chat and its source', key: 'Alt+S' },
     next: { what: 'Next side chat', key: 'Alt+J' },

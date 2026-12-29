@@ -226,6 +226,12 @@ const ops = {
     await bringForward(s.tabs[m.to]);
   },
 
+  // What is selected in a side chat's own window, and its newest answer.
+  async peek(s, m) {
+    if (!(await showing(s, m.id))) throw new Error('Open \u201c' + ((s.tree.nodes[m.id] || {}).subject || 'that chat') + '\u201d first, then try again');
+    return tell(s.tabs[m.id].tab, { op: 'peek', whole: !!m.whole });
+  },
+
   // Sizes of the turns in a chat, for the savings estimate. Kept apart from the map: a side chat that is
   // removed still saved what it saved.
   async measure(s, m) {

@@ -28,8 +28,11 @@ wide enough, else stacked. The main text moves to the left.
 - **Bell**: an answer came in while you were elsewhere, e.g. in another box. Three dots: still answering. It goes away
   once you look.
 - **Source**: jumps to the lines a side chat is about. "Back to side chat" or Alt+S brings you back.
-- **... menu**: mark it as done, copy a selected line into the main chat, add from another side chat, show only this one,
-  open it in its own window, or remove it from the list.
+- **Use in main chat**: puts what you selected in the side chat into the main chat's message box, below anything you
+  already typed. With nothing selected it offers the last answer, or a short summary: that fills the side chat's box with
+  a request for about 3 lines, you press Send there, and one click brings the summary over.
+- **... menu**: mark it as done, add from another side chat, show only this one, open it in its own window, or remove it
+  from the list.
 - **Messages**: at the bottom of the main text, e.g. "Removed ... Undo". They never cover an open menu.
 - **Space between them**: drag to resize, double-click to even out. The left edge sets the width of the whole part;
   double-click it to fill the free space again. Sizes are remembered.
@@ -54,7 +57,7 @@ chat starts as a normal chat and says so. Side chats you already have stay where
 | Alt+A | Picks the selected text for later, e.g. one line from Algebra and one from Geometry |
 | Alt+W | Adds it to a side chat you have, e.g. one more line for Geometry |
 | Alt+L | Links another side chat into this one: its passages, or its latest answer |
-| Alt+B | Brings the text selected in a side chat back to the main chat's message box |
+| Alt+B | "Use in main chat": what is selected in a side chat, or the choice of answer or summary |
 | Alt+S | Jumps between a side chat and its source passage |
 | Alt+J, Alt+K | Next and previous side chat |
 | Alt+1 to 9 | Opens the side chat with that number |
@@ -86,7 +89,7 @@ If claude.ai ever refuses to load inside a frame, side chats open in small windo
 - A passage that changed, or that appears twice, is reported and not jumped to.
 - "The whole chat so far" takes up to about 40,000 characters, the newest first. In a long chat it scrolls through once
   to read what claude.ai keeps off the page, and says so if it did not get everything.
-- A side chat in a window of its own cannot show the bell.
+- A side chat in a window of its own cannot show the bell, nor tell when a summary is ready: use "Last answer" then.
 - An unsent question is stored and taken out of the box when its side chat is put away, because claude.ai would show
   it in your next new chat. Text of your own is never taken out.
 

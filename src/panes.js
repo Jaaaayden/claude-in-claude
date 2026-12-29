@@ -241,26 +241,38 @@
       act.menuChanged();
       return true;
     }
-    // groups: [[name, label, hotkey, action, title]] each, with a line between two groups.
-    function openMenu(id, button, groups) {
-      if (menu && menu.id === id) return closeMenu(true);
+    // groups: [[name, label, hotkey, action, title, small text]] each, with a line between two groups.
+    function openMenu(id, button, groups, { label: called = 'More', hint } = {}) {
+      const what = button.dataset.do;
+      if (menu && menu.id === id && menu.what === what) return closeMenu(true);
       closeMenu();
-      const el = h('div', { class: 'menu', role: 'menu', 'aria-label': 'More' }, groups.flatMap((items, i) => [
+      const el = h('div', { class: 'menu', role: 'menu', 'aria-label': called }, groups.flatMap((items, i) => [
         i ? h('hr') : null,
-        ...items.filter(Boolean).map(([name, label, key, go, title]) =>
-          h('button', { role: 'menuitem', 'data-do': name, title: title || '', onclick: () => (closeMenu(), go()) }, h('span', {}, label), key ? h('kbd', {}, key) : '')),
-      ]));
+        ...items.filter(Boolean).map(([name, label, key, go, title, small]) =>
+          h('button', { role: 'menuitem', 'data-do': name, title: title || '', onclick: () => (closeMenu(), go()) }, h('span', {}, label, small ? h('small', {}, small) : ''), key ? h('kbd', {}, key) : '')),
+      ]), hint ? h('p', { class: 'hint' }, hint) : null);
       // In the stage, not in the box: a low box would cut it off.
       const at = pane(id).el;
       stage.append(el);
       const below = at.offsetTop + 32;
-      el.style.right = stage.clientWidth - at.offsetLeft - at.offsetWidth + 6 + 'px';
+      const edge = stage.getBoundingClientRect().right - button.getBoundingClientRect().right; // under its button
+      el.style.right = Math.max(4, Math.min(what === 'more' ? stage.clientWidth - at.offsetLeft - at.offsetWidth + 6 : edge, stage.clientWidth - el.offsetWidth - 4)) + 'px';
       el.style.top = Math.max(4, Math.min(below, stage.clientHeight - el.offsetHeight - 6)) + 'px';
-      menu = { id, el, button };
+      menu = { id, el, button, what };
       button.setAttribute('aria-expanded', 'true');
       RH.motion.play(el, [{ transform: 'translateY(-4px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
       el.firstChild.focus();
       act.menuChanged();
+    }
+
+    // What of this side chat goes to the main chat?
+    function askUse(id) {
+      const button = all.get(id)?.head.querySelector('[data-do=use]');
+      if (!button || !shown.includes(id)) return;
+      openMenu(id, button, [[
+        ['answer', 'Last answer', '', () => act.useAnswer(id), '', 'All of it'],
+        ['summary', 'Short summary', '', () => act.useSummary(id), '', 'Asks for 3 lines here, and you press Send'],
+      ]], { label: 'Use in main chat', hint: 'For less, select it first, e.g. one line' });
     }
 
     // s: what panel.render gets. redraw(slot, make): draws and keeps the focus.
@@ -284,12 +296,15 @@
             h('b', {}, name)),
           state === 'busy' ? h('span', { class: 'works', role: 'img', 'aria-label': 'Answering', title: 'Answering' }, h('i'), h('i'), h('i')) : '',
           state === 'new' ? h('span', { class: 'bell', role: 'img', 'aria-label': 'Answer ready', title: 'Answer ready' }, icon('bell')) : '',
-          h('button', { class: 'tool wide', 'data-key': id + 'source', 'data-do': 'source', title: tip('Go to the lines this is about', s.keys.source), onclick: () => act.toSource(id) }, icon('source'), 'Source'),
           h('button', {
-            class: 'tool', 'data-key': id + 'more', 'data-do': 'more', title: 'More', 'aria-label': 'More for ' + name, 'aria-haspopup': 'menu', 'aria-expanded': String(!!menu && menu.id === id),
+            class: 'tool wide use' + (s.sums.get(id)?.ready ? ' hot' : ''), 'data-key': id + 'use', 'data-do': 'use', 'aria-haspopup': 'menu', 'aria-expanded': String(!!menu && menu.id === id && menu.what === 'use'),
+            title: tip(s.sums.get(id)?.ready ? 'Puts the summary into the main chat\u2019s message box' : 'Puts what you selected here into the main chat\u2019s message box, or the last answer', s.keys.back), onclick: () => act.use(id),
+          }, s.sums.get(id)?.ready ? 'Use the summary' : 'Use in main chat'),
+          h('button', { class: 'tool wide', 'data-key': id + 'source', 'data-do': 'source', title: tip('Go to the lines this is about', s.keys.source), 'aria-label': 'Source', onclick: () => act.toSource(id) }, icon('source'), h('span', {}, 'Source')),
+          h('button', {
+            class: 'tool', 'data-key': id + 'more', 'data-do': 'more', title: 'More', 'aria-label': 'More for ' + name, 'aria-haspopup': 'menu', 'aria-expanded': String(!!menu && menu.id === id && menu.what === 'more'),
             onclick: (e) => openMenu(id, e.currentTarget, [
-              [['done', 'Mark as done', '', () => act.understood(id), 'Closes it and ticks it off. You can open it again.'],
-                ['back', 'Copy selected text into the main chat', s.keys.back, () => act.back(id)]],
+              [['done', 'Mark as done', '', () => act.understood(id), 'Closes it and ticks it off. You can open it again.']],
               [['link', 'Add from another side chat', s.keys.link, () => act.link(id), 'Its passages or its latest answer, e.g. from Geometry into Algebra'],
                 shown.length > 1 && ['only', 'Show only this one', '', () => act.only(id)],
                 !s.popped.has(id) && ['pop', 'Open in its own window', '', () => act.popOut(id)]],
@@ -298,7 +313,7 @@
           }, icon('more')),
           h('button', { class: 'tool', 'data-key': id + 'hide', 'data-do': 'hide', title: 'Close this side chat (it stays in the row above)', 'aria-label': 'Close ' + name, onclick: () => act.hide(id) }, icon('close')),
         ]);
-        if (menu && menu.id === id) menu.button = p.head.querySelector('[data-do=more]');
+        if (menu && menu.id === id) menu.button = p.head.querySelector(`[data-do=${menu.what}]`);
       }
     }
 
@@ -315,7 +330,7 @@
     }
 
     return {
-      show, setSizes: (s) => (sizes = s), addFrame, dropFrame, say, render, key, place, closeMenu,
+      show, setSizes: (s) => (sizes = s), addFrame, dropFrame, say, render, key, place, closeMenu, askUse,
       rect: (id) => all.get(id)?.el.getBoundingClientRect(),
       menuEl: () => menu && menu.el,
     };

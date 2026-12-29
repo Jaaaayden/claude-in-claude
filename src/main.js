@@ -63,6 +63,9 @@
   // id -> 'busy' while answering, 'new' for an answer not looked at yet. Only a loaded page can tell, so a
   // side chat in a window of its own, or not loaded, has no state here.
   const busy = new Map();
+  // id -> { ready, old, busy }: a summary for the main chat was asked for there. ready: it has come in.
+  // old: the answer that was the newest then. busy: an answer was seen being written since.
+  const sums = new Map();
   const frameOf = (el) => [...frames.values()].find((f) => f.el === el);
 
   function hope() {
@@ -264,6 +267,7 @@
       const was = busy.get(f.id);
       if (now) busy.set(f.id, 'busy');
       else if (was === 'busy') inUse(f.id) ? busy.delete(f.id) : busy.set(f.id, 'new');
+      if (sums.has(f.id)) lookForSummary(f, now);
       if (busy.get(f.id) !== was) {
         draw();
         if (busy.get(f.id) === 'new') panel.ring(f.id);
@@ -283,6 +287,33 @@
       }
     },
   };
+
+  // Has the summary come in? Looked at twice, since an answer may start a moment after it was sent.
+  function lookForSummary(f, answering) {
+    const there = f.side.page;
+    const sum = sums.get(f.id);
+    if (sum.ready) {
+      if (answering) sums.delete(f.id), draw(); // they asked on
+      return;
+    }
+    // Sent, answered, and not an earlier summary.
+    const isSummary = () => {
+      const [ask, last] = there.messages().slice(-2);
+      return !!last && last.role === 'assistant' && ask.role === 'user' && RH.looksLikeSeed(ask.el.textContent, RH.SUMMARY_ASK)
+        && !holdsAsk(there) && !!there.lastAnswer() && (sum.busy || there.lastAnswer() !== sum.old);
+    };
+    if (answering && !holdsAsk(there)) sum.busy = true;
+    clearTimeout(f.sum);
+    if (answering || !isSummary()) return;
+    f.sum = setTimeout(() => {
+      if (frames.get(f.id) !== f || sums.get(f.id) !== sum || there.answering() || !isSummary()) return;
+      sum.ready = true;
+      draw();
+      say('The summary of \u201c' + nameOf(f.id) + '\u201d is ready', { ms: 15000, buttons: [['Use in main chat', () => act.useAnswer(f.id)]] });
+    }, 700);
+  }
+
+  const holdsAsk = (there) => RH.letters(there.unsent()).includes(RH.letters(RH.SUMMARY_ASK));
 
   // Is the person with this side chat now? Then its answer needs no bell.
   const inUse = (id) => active === id && isUp(id) && panel.isOpen() && view === 'chat' && !document.hidden && document.activeElement === host;
@@ -326,7 +357,7 @@
 
   function draw() {
     panel.render({
-      chats: chats(), active, view, all, query, self, popped, busy, tray: tray.length, keys, project,
+      chats: chats(), active, view, all, query, self, popped, busy, sums, tray: tray.length, keys, project,
       groups: view === 'list' && all ? RH.groupsOf(tree, query) : [],
       paths: new Map(self ? panes.map((id) => [id, RH.pathOf(tree, id).slice(RH.pathOf(tree, self).length - 1)]) : []),
     });
@@ -797,10 +828,56 @@
       const node = tree.nodes[at || self];
       if (!node || !node.parent) return say('Select a takeaway in a side chat first, e.g. its last sentence');
       const got = act.pageOf(at || null)?.selected() || { error: 1 };
-      if (got.error) return say('Select the takeaway first, e.g. one sentence of the answer');
-      const text = RH.buildTakeaway(node.subject, got.passage.text);
+      if (got.error) return at ? act.use(at) : say('Select what you want to use first, e.g. one sentence of the answer');
+      const text = RH.buildTakeaway(node.subject, got.all);
       if (!at) return ask('relay', { to: RH.rootOf(tree, self), message: { op: 'fill', text, from: self } }); // we are in a window of its own
       await putBack(text, at);
+    },
+
+    // The button of a side chat: what is selected there goes into the main chat's message box. With
+    // nothing selected: the summary that was asked for, else a choice.
+    async use(id) {
+      const node = tree.nodes[id];
+      if (!node) return;
+      if (popped.has(id)) {
+        const got = await ask('peek', { id });
+        if (!got) return;
+        if (got.selected) return putBack(RH.buildTakeaway(node.subject, got.selected), id);
+      } else if (act.pageOf(id) && !act.pageOf(id).selected().error) return act.back(id);
+      else if (sums.get(id)?.ready) return act.useAnswer(id);
+      panel.askUse(id);
+    },
+    async useAnswer(id) {
+      const name = '\u201c' + nameOf(id) + '\u201d';
+      const got = popped.has(id) ? await ask('peek', { id, whole: true }) : await within(id, async (s) => (s.page.answering() ? { busy: true } : { answer: await newest(s.page, id) }));
+      if (!got) return;
+      if (got.busy) return say('Claude is still answering in ' + name + ': try again when it is done');
+      if (!got.answer) return say('There is no answer in ' + name + ' yet');
+      sums.delete(id);
+      await putBack(RH.buildTakeaway(nameOf(id), got.answer), id);
+      draw();
+    },
+    // Asks for the summary in the side chat itself. The person sends it.
+    async useSummary(id) {
+      const name = '\u201c' + nameOf(id) + '\u201d';
+      const text = RH.SUMMARY_ASK;
+      if (popped.has(id)) return ask('relay', { to: id, message: { op: 'fill', text, what: 'Request for a short summary added' } });
+      const how = await within(id, async (s) => {
+        if (!(await newest(s.page, id))) return 'empty';
+        frames.get(id).clean = false;
+        const old = s.page.lastAnswer();
+        const done = holdsAsk(s.page) ? 'filled' : await s.page.fill(text);
+        s.page.showSend();
+        if (done === 'filled' || done === 'after-draft') sums.set(id, { old });
+        return done;
+      });
+      if (how === null) return;
+      if (how === 'empty') return say('There is no answer in ' + name + ' yet');
+      if (how !== 'filled' && how !== 'after-draft') return tellFilled(how, text, '');
+      act.focusChat(id);
+      frames.get(id)?.side?.focus();
+      draw();
+      say('Press Send in ' + name + (how === 'after-draft' ? ' (the request is below your own text)' : '') + '. Then one click brings the summary here.', { ms: 10000 });
     },
 
     // --- moving ---
@@ -986,16 +1063,24 @@
     const many = RH.many(passages.length, 'passage');
     if (await put(id, RH.buildAddition(passages, page.chatTitle()), passages.map(slim).map((p) => ({ ...p, in: p.in || self })), many + ' added to \u201c' + nameOf(id) + '\u201d')) setTray([]);
   }
+  // The newest answer of side chat `id`, wherever that chat is scrolled to. It may still be loading.
+  async function newest(there, id) {
+    for (let i = 0; ; i++) {
+      const { answer } = await there.latest();
+      if (answer || i > 9 || !tree.nodes[id]?.url) return answer;
+      await page.sleep(400);
+    }
+  }
   async function bringIn(to, id, what) {
     const { subject, question, passages } = tree.nodes[id];
     let answer = null;
     if (what === 'answer') {
       say('Reading \u201c' + nameOf(id) + '\u201d\u2026', { ms: 0 });
-      answer = id === self ? page.lastAnswer() : RH.isUnder(tree, id, self) && !popped.has(id)
+      answer = id === self ? (await page.latest()).answer : RH.isUnder(tree, id, self) && !popped.has(id)
         ? await within(id, async (s) => {
-          await s.page.waitFor(() => s.page.lastAnswer() && !s.page.answering(), tree.nodes[id].url ? 20000 : 500);
-          return s.page.lastAnswer();
-        }) : null;
+          await s.page.waitFor(() => s.page.messages().length && !s.page.answering(), tree.nodes[id].url ? 20000 : 500);
+          return newest(s.page, id);
+        }) : popped.has(id) ? (await ask('peek', { id, whole: true }))?.answer : null;
       if (!answer) return say('No answer to read in \u201c' + nameOf(id) + '\u201d yet', { bad: true });
     }
     await put(to, RH.buildLink({ subject, question, passages, answer }), answer ? [] : passages, '\u201c' + nameOf(id) + '\u201d linked');
@@ -1004,8 +1089,8 @@
   async function putBack(text, from) {
     if (panel.covers()) closePanel(true);
     const how = await page.fill(text);
-    const buttons = from && tree.nodes[from] ? [['Back to ' + nameOf(from), () => (cards.hush(), openChat(from))]] : [];
-    await tellFilled(how, text, 'Takeaway added', buttons);
+    const buttons = from && tree.nodes[from] ? [['Back to side chat', () => (cards.hush(), openChat(from)), keys.source]] : [];
+    await tellFilled(how, text, 'Added to the main chat\u2019s message box', buttons);
     if (how === 'filled' || how === 'after-draft') goBack = from;
   }
 
@@ -1080,7 +1165,7 @@
   const marks = RH.makeMarks(shadow, (id, from) => act.toggleChat(id, from));
   const panel = RH.makePanel(shadow, panelAct);
   const cards = RH.makeCards(shadow, act);
-  const pill = RH.makePill(shadow, () => chrome.runtime?.id && !cards.name() && { keys, more: openChats().length > 0 }, (what) => act[what](null));
+  const pill = RH.makePill(shadow, () => chrome.runtime?.id && !cards.name() && { keys, more: openChats().length > 0, back: !!(self && tree.nodes[self]?.parent) }, (what) => act[what](null));
 
   // --- arriving at a chat -----------------------------------------------------------------------
   let path = null;
@@ -1163,7 +1248,7 @@
     }
     at = at || act.focused();
     ({
-      add: () => act.add(at), ask: () => act.ask(at), into: () => act.into(at), back: () => act.back(at), link: () => act.link(at),
+      add: () => act.add(at), ask: () => act.ask(at), into: () => act.into(at), back: () => act.back(at || (panel.isOpen() && view === 'chat' && active) || undefined), link: () => act.link(at),
       source: () => act.source(at), next: () => act.step(1), prev: () => act.step(-1), nth: () => act.nth(hit.n), map: act.toggleList, panel: act.toggle,
     })[hit.id]();
     return true;
@@ -1192,6 +1277,12 @@
 
   chrome.runtime.onMessage.addListener((m, _, reply) => {
     if (m.op === 'where') return void reply({ url: location.href, self });
+    if (m.op === 'peek') {
+      const selected = page.selected().all; // before anything scrolls
+      if (selected && !m.whole) return void reply({ selected });
+      page.latest().then((l) => reply({ ...l, busy: page.answering() }), () => reply({}));
+      return true; // the reply comes later
+    }
     if (m.op === 'todo') run(m.todo);
     if (m.op === 'toggle-map') act.toggleList();
     if (m.op === 'deliver') deliver(m.id, m.passages);

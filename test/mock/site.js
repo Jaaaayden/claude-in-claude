@@ -62,7 +62,7 @@ ${flags.fixed ? 'body { display:block } #app { position:fixed; inset:0; width:10
 <aside><nav aria-label="Sidebar"><b>Claude (mock)</b><a href="/new">New chat</a><a href="/chat/aaaa1111-study-guide">Math study guide</a><a href="/chat/cccc3333-trip-plan">Trip plan</a></nav></aside>
 <main><header><button id="opener" data-testid="sidebar-compact-trigger" aria-label="Open sidebar">&#9776;</button><span id="title" data-testid="chat-title-menu"></span><button data-testid="side-panel-toggle" id="pane">Panel</button></header>
 <div id="corner" class="home" hidden><button aria-label="Snow">&#10052;</button><button aria-label="Incognito">&#9786;</button></div>
-${flags.project ? project(flags.project) : '<div id="hello" class="home" hidden><h1>Hey there, person</h1></div>'}<canvas id="snow" class="home" hidden></canvas>
+${flags.project && !flags.project.chat ? project(flags.project) : '<div id="hello" class="home" hidden><h1>Hey there, person</h1></div>'}<canvas id="snow" class="home" hidden></canvas>
 <div id="list"><div id="rows"></div></div>
 <div id="recent" class="home" hidden><div><span>Recent artifacts</span><a href="/new">View all</a></div><div><a href="/new">Japan trip guide</a><a href="/new">Error analysis review</a></div></div>
 ${flags.notice ? '<div id="limit">You are close to your limit. It resets at 3 pm.</div>' : ''}
@@ -100,7 +100,7 @@ function makeSite() {
       return route.fulfill({ contentType: types[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
     }
     const at = /^\/project\/([\w-]+)/.exec(url.pathname);
-    const own = at && { id: at[1], ...(site.projects[at[1]] || { gone: true }) };
+    const own = at && { id: at[1], chat: url.pathname.includes('/chat/'), ...(site.projects[at[1]] || { gone: true }) };
     const flags = own ? { ...site.flags, project: own, noBox: site.flags.noBox || !!own.noBox || !!own.gone } : site.flags;
     if (req.resourceType() !== 'document') return route.fulfill({ status: 404, body: '' });
     return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': site.flags.deny ? csp.replace("ancestors 'self'", "ancestors 'none'") : csp }, body: html(flags) });

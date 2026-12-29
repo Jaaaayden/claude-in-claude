@@ -49,8 +49,23 @@ const chats = {
   },
 };
 
+// A long answer with code and a formula. lines: its text as Markdown, without the empty lines.
+const code = ['def slope(f, x, h=1e-6):', '    if h == 0:', '        raise ValueError("h  is  zero")', '    return (f(x + h) - f(x)) / h  # a < b && c > d'];
+const formula = 'f\'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}';
+const part = (n) => 'Slopes, part ' + n + ' of 40: a secant line gets closer to the tangent, step by step, and its slope with it.';
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const LONG = {
+  code,
+  start: 'Slopes, part 1 of 40',
+  end: 'That is the end of slopes.',
+  html: Array.from({ length: 40 }, (_, i) => p(part(i + 1)) + (i === 9 ? '<pre><code class="language-python">' + esc(code.join('\n')) + '\n</code></pre>' : i === 19 ? t(formula, true) : '')).join('') + p('That is the end of slopes.'),
+  lines: Array.from({ length: 40 }, (_, i) => [part(i + 1), ...(i === 9 ? ['```python', ...code, '```'] : i === 19 ? ['$$' + formula + '$$'] : [])]).flat().concat('That is the end of slopes.'),
+};
+
 // Canned answers, picked by a word in the question.
 function answer(text) {
+  if (/^Sum up/.test(text)) return p('Half of b squared is what turns the left side into a perfect square.') + p('It gives ' + t('x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}') + '.') + p('It works for every quadratic.');
+  if (/LONG answer/.test(text.split('\n')[0])) return LONG.html;
   if (/completing the square|half of b/i.test(text)) {
     return '<h3>Half of b</h3>' + p('Expanding ' + t('(x + k)^2') + ' gives ' + t('x^2 + 2kx + k^2') + ', so ' + t('k') + ' must be half the middle coefficient.');
   }
@@ -62,4 +77,4 @@ function answer(text) {
     t('\\left(x + \\frac{b}{2a}\\right)^2 = \\frac{b^2 - 4ac}{4a^2}', true) + p('Take square roots, and solve for ' + t('x') + '.');
 }
 
-module.exports = { chats, answer };
+module.exports = { chats, answer, LONG };

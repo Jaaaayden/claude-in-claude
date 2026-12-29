@@ -75,6 +75,7 @@ kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; border: 1px solid var(
 
 /* the side chats in it */
 .pane { position: absolute; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: 11px; visibility: hidden; transform-origin: 0 0; overflow: hidden; }
+.pane { container-type: inline-size; }
 .pane.on { visibility: inherit; z-index: 1; }
 .pane.leaving { visibility: inherit; pointer-events: none; }
 .pane.at { border-color: var(--edge); }
@@ -82,6 +83,9 @@ kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; border: 1px solid var(
 .pane.at > .head2 { background: var(--hover); }
 .pane.new > .head2 { background: var(--ready); }
 .pane.at > .head2 .num { background: var(--mark); color: #2a2205; }
+.tool.use { border-color: var(--line); padding: 0 9px; font-size: 12.5px; color: var(--ink); }
+.tool.use.hot { background: var(--mark); border-color: var(--mark); color: #2a2205; font-weight: 600; }
+@container (max-width: 460px) { .head2 .tool.wide:not(.use) span { display: none; } .head2 .tool.wide:not(.use) { width: 28px; padding: 0; } }
 .path { flex: 1; display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: 13px; white-space: nowrap; color: var(--soft); }
 .path button { border: 0; padding: 0; color: var(--soft); border-radius: 3px; overflow: hidden; text-overflow: ellipsis; flex: 0 2 auto; min-width: 24px; }
 .path button:hover { background: none; color: var(--ink); text-decoration: underline; }
@@ -103,6 +107,8 @@ kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; border: 1px solid var(
 .menu button { display: flex; align-items: center; gap: 12px; border-color: transparent; padding: 7px 9px; text-align: left; }
 .menu button span { flex: 1; }
 .menu button:focus { background: var(--hover); }
+.menu small { display: block; color: var(--soft); font-size: 12px; }
+.menu .hint { padding: 6px 9px 5px; margin-top: 4px; border-top: 1px solid var(--line); font-size: 12px; }
 .menu hr { width: calc(100% - 18px); margin: 4px 9px; border: 0; border-top: 1px solid var(--line); }
 .menu [data-do=remove] { color: var(--bad); }
 

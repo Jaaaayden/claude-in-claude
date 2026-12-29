@@ -113,6 +113,9 @@
   // A takeaway for the main chat's message box.
   const buildTakeaway = (subject, text) => 'From my side chat "' + (subject || 'Untitled') + '":\n\n' + read.quoteLines(text);
 
+  // Put into a side chat's box, for the person to send. Its answer then goes to the main chat.
+  const SUMMARY_ASK = 'Sum up what this side chat found in about 3 lines, for use in my main chat. Only the result, without an introduction.';
+
   const words = (s) => (s.match(/\S+/g) || []).length;
 
   // Is `message` the seed, perhaps edited before it was sent? Compares longer words only, since the
@@ -127,5 +130,5 @@
     return hit / want.size >= 0.3;
   }
 
-  return { SEED_MODES: MODES, SEED_MOST: MOST, cutChat, choices, buildSeed, buildAddition, buildLink, buildTakeaway, wordCount: words, looksLikeSeed };
+  return { SEED_MODES: MODES, SEED_MOST: MOST, cutChat, choices, buildSeed, buildAddition, buildLink, buildTakeaway, SUMMARY_ASK, wordCount: words, looksLikeSeed };
 });

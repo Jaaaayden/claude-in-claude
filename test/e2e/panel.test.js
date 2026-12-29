@@ -266,7 +266,7 @@ test('a takeaway goes back into the main chat, after the draft that is there', a
   await settle();
   await select(algebra, 'Add the square of half the middle coefficient to both sides.');
   await algebra.locator('body').press('Alt+b');
-  await toast(main, 'Takeaway added below the text already there');
+  await toast(main, 'Added to the main chat\u2019s message box below the text already there');
   await shot(main, '10-bring-back');
   assert.equal((await boxText(main)).replace(/\n+/g, '\n'), 'Next, quiz me.\nFrom my side chat "Algebra":\n> Add the square of half the middle coefficient to both sides.');
   me.sentNothingElse();
