@@ -73,3 +73,9 @@ test('one given element is left out, e.g. the hidden first line of an answer', (
   assert.deepEqual(flat.headings.map((x) => x.title), ['Hello']);
   assert.ok(toText(el).includes('Claude responded'), 'and only when asked');
 });
+
+test('a message the person typed keeps its line breaks and indents', () => {
+  const code = 'Why does this fail?\n\ndef f(x):\n    return  x';
+  assert.equal(toText(parse('<p>' + code + '</p>'), null, true), code);
+  assert.equal(toText(parse('<p>' + code + '</p>')), 'Why does this fail? def f(x): return x', 'in an answer they are only layout');
+});

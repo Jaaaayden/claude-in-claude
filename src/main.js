@@ -392,6 +392,12 @@
     draw();
   }
 
+  // What was picked in chat `from` has been used. The person may be in another chat by now.
+  function usedTray(from) {
+    if (chatKey() === from) setTray([]);
+    else if (from) chrome.storage.local.remove('tray:' + from);
+  }
+
   async function refresh() {
     const v = await ask('view');
     if (v) take(v);
@@ -1055,13 +1061,14 @@
     return true;
   }
   async function deliver(id, passages) {
+    const from = chatKey();
     if (id !== self && !popped.has(id) && !RH.isUnder(tree, id, self)) {
       // We are in a window of its own, and that chat lives in the main tab's panel.
-      if (await ask('relay', { to: RH.rootOf(tree, id), message: { op: 'deliver', id, passages } })) setTray([]);
+      if (await ask('relay', { to: RH.rootOf(tree, id), message: { op: 'deliver', id, passages } })) usedTray(from);
       return;
     }
     const many = RH.many(passages.length, 'passage');
-    if (await put(id, RH.buildAddition(passages, page.chatTitle()), passages.map(slim).map((p) => ({ ...p, in: p.in || self })), many + ' added to \u201c' + nameOf(id) + '\u201d')) setTray([]);
+    if (await put(id, RH.buildAddition(passages, page.chatTitle()), passages.map(slim).map((p) => ({ ...p, in: p.in || self })), many + ' added to \u201c' + nameOf(id) + '\u201d')) usedTray(from);
   }
   // The newest answer of side chat `id`, wherever that chat is scrolled to. It may still be loading.
   async function newest(there, id) {

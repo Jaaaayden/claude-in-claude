@@ -29,6 +29,7 @@
 
   // Comments, buttons, hidden labels for screen readers, and editable areas are not part of an answer.
   let omit = null; // one more element to leave out, given by the caller
+  let typed = false; // a message the person typed: its line breaks and spaces are in the text itself
   function skipped(n) {
     if (n === omit) return true;
     if (n.nodeType === 3 || n.nodeType === 11) return false;
@@ -70,15 +71,14 @@
 
   // --- Markdown ---------------------------------------------------------------------------------
 
-  const tidy = (s) =>
-    s
+  const tidy = (s) => (typed ? s.replace(/^\s*\n|\s+$/g, '') : s
       .replace(/[^\S\n]+/g, ' ')
       .replace(/ *\n */g, '\n')
-      .trim();
+      .trim());
   const indent = (s, first, rest) => first + s.split('\n').join('\n' + rest);
 
   function inline(n) {
-    if (n.nodeType === 3) return n.nodeValue.replace(/\s+/g, ' ');
+    if (n.nodeType === 3) return typed ? n.nodeValue : n.nodeValue.replace(/\s+/g, ' ');
     if (skipped(n)) return '';
     if (isMath(n)) return mathText(n).text;
     const tag = tagOf(n);
@@ -182,8 +182,16 @@
     }
   }
 
-  // leave: an element inside `node` that is not part of the answer, or nothing.
-  const toText = (node, leave) => without(leave, () => markdown(node));
+  // leave: an element inside `node` that is not part of the answer, or nothing. own: the person typed it, so
+  // line breaks and indents stay, e.g. in code they pasted.
+  function toText(node, leave, own) {
+    typed = !!own;
+    try {
+      return without(leave, () => markdown(node));
+    } finally {
+      typed = false;
+    }
+  }
   function markdown(node) {
     if (node.nodeType === 1 && isMath(node)) return mathText(node).text;
     if (node.nodeType === 1 && BLOCK.has(tagOf(node))) return block(node).join('\n\n');
