@@ -27,14 +27,15 @@ wide enough, else stacked. The main text moves to the left.
 - **Numbers in the main chat**: click one to open its side chat, again to close it.
 - **Bell**: an answer came in while you were elsewhere, e.g. in another box. Three dots: still answering. It goes away
   once you look.
-- **Source**: jumps to the lines a side chat is about.
-- **... menu**: copy a selected line into the main chat, add context from another side chat, show only this one, move it
-  to its own window, put it away as understood, or remove it.
+- **Source**: jumps to the lines a side chat is about. "Back to side chat" or Alt+S brings you back.
+- **... menu**: mark it as done, copy a selected line into the main chat, add from another side chat, show only this one,
+  open it in its own window, or remove it from the list.
+- **Messages**: at the bottom of the main text, e.g. "Removed ... Undo". They never cover an open menu.
 - **Space between them**: drag to resize, double-click to even out. The left edge sets the width of the whole part;
   double-click it to fill the free space again. Sizes are remembered.
 - **Stack / side by side**: the button in the row on top, when both fit.
 - **List**: all side chats, also those of other conversations, with search. Arrows move, Enter opens, J goes to the
-  source, U marks it understood, Del removes it and Undo or Ctrl+Z brings it back (the chat itself stays on claude.ai).
+  source, D marks it as done, Del removes it and Undo or Ctrl+Z brings it back (the chat itself stays on claude.ai).
 
 | Key | Does |
 |---|---|

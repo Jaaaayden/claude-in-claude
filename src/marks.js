@@ -106,7 +106,7 @@
       el.className = 'mark ' + state + (active.includes(s.id) ? ' on' : '') + (s.done ? ' done' : '');
       el.dataset.id = s.id;
       el.firstChild.textContent = s.done ? '\u2713' : s.n;
-      el.setAttribute('aria-label', 'Side chat ' + s.n + ', ' + (s.subject || 'Untitled') + ': ' + (s.question || 'Please explain this.') + (s.done ? ' (understood)' : '') + ({ busy: ', answering', new: ', answer ready' }[state] || ''));
+      el.setAttribute('aria-label', 'Side chat ' + s.n + ', ' + (s.subject || 'Untitled') + ': ' + (s.question || 'Please explain this.') + (s.done ? ' (done)' : '') + ({ busy: ', answering', new: ', answer ready' }[state] || ''));
       return el;
     }
 

@@ -11,7 +11,7 @@
   --mark-soft: rgba(240, 180, 20, .2); --focus: #f0b414; --go: #f1eee6; --go-ink: #23211d;
   --open: #6fcf9f; --ready: #22392e; --bad: #ff9a90; --edge: #7d6a34; --shadow: 0 8px 28px rgba(0, 0, 0, .5); --dim: rgba(0, 0, 0, .5);
 }
-.dock, .panel, .scrim { font: 14px/1.45 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--ink); text-align: left; }
+.dock, .notes, .panel, .scrim { font: 14px/1.45 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--ink); text-align: left; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 button {
@@ -103,6 +103,8 @@ kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; border: 1px solid var(
 .menu button { display: flex; align-items: center; gap: 12px; border-color: transparent; padding: 7px 9px; text-align: left; }
 .menu button span { flex: 1; }
 .menu button:focus { background: var(--hover); }
+.menu hr { width: calc(100% - 18px); margin: 4px 9px; border: 0; border-top: 1px solid var(--line); }
+.menu [data-do=remove] { color: var(--bad); }
 
 /* the list */
 .list { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: 11px; margin: 0 6px 6px; overflow: hidden; }
@@ -131,17 +133,27 @@ kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; border: 1px solid var(
 @container (max-width: 400px) { .row .acts kbd { display: none; } .row .acts button { padding: 2px 7px; } }
 .row .acts kbd { border: 0; background: none; padding: 0; margin-left: 5px; color: var(--soft); }
 
-/* Undo: over everything, near the list or the boxes */
-.undo { position: fixed; z-index: 2147483000; left: 0; top: 0; display: flex; align-items: center; gap: 10px; max-width: 340px; padding: 5px 6px 5px 14px; border-radius: 99px; background: var(--go); color: var(--go-ink); box-shadow: var(--shadow); font: 13px/1.4 ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
-.undo[hidden] { display: none; }
-.undo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.undo button { flex: none; border: 0; border-radius: 99px; padding: 4px 12px; font-weight: 650; color: inherit; background: color-mix(in srgb, currentColor 16%, transparent); }
-.undo button:hover { background: color-mix(in srgb, currentColor 28%, transparent); }
+/* messages: at the bottom of the main text */
+.notes { position: fixed; z-index: 2147483000; left: 0; top: 0; width: max-content; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.notes.held { opacity: 0; visibility: hidden; }
+.toast, .undo {
+  display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 6px 7px 6px 16px; border-radius: 20px; pointer-events: auto;
+  background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 13.5px; overflow-wrap: anywhere;
+}
+.say { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 14px; min-width: 0; min-height: 30px; }
+.say span:last-child { padding-right: 9px; }
+.toast .more, .undo .more { display: flex; flex-wrap: wrap; gap: 6px; }
+.toast .more button, .undo .more button { border: 0; border-radius: 99px; padding: 5px 13px; font-weight: 600; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.toast .more button:hover, .undo .more button:hover { background: color-mix(in srgb, var(--ink) 16%, transparent); }
+.toast .more kbd { border: 0; background: none; padding: 0; color: var(--soft); }
+.toast .icon { border-radius: 50%; }
+.toast.bad { border-color: var(--bad); }
 
-/* cards, messages, the chip */
+/* cards, the chip */
 .dock { position: fixed; z-index: 2147483000; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
 .dock > * { pointer-events: auto; }
-.card, .toast, .chip { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.card, .chip { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
 .card { width: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; transform-origin: 100% 0; }
 .head { display: flex; align-items: center; gap: 8px; padding: 9px 8px 9px 14px; border-bottom: 1px solid var(--line); flex: none; }
 .head h2 { flex: 1; margin: 0; font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -164,11 +176,6 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .modes .n { margin-left: auto; color: var(--soft); font-size: 12.5px; }
 .chip { font-size: 13px; padding: 6px 12px; }
 .ready { font-size: 13px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 99px; font-weight: 600; }
-.toast { padding: 9px 12px; display: flex; flex-wrap: wrap; gap: 7px 8px; align-items: flex-start; max-width: 100%; overflow-wrap: anywhere; }
-.toast span { flex: 1 1 0; min-width: 120px; }
-.toast .icon { margin: -4px -6px 0 0; }
-.toast .more { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
-.toast.bad { border-color: var(--bad); }
 .quotes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .quotes li { display: flex; gap: 6px; align-items: flex-start; }
 .quotes q { flex: 1; quotes: none; background: var(--mark-soft); border-radius: 6px; padding: 4px 8px; font-size: 13px; overflow-wrap: anywhere; }
@@ -190,6 +197,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .keys button { min-width: 96px; font-weight: 600; }
 .keys button.rec { border-color: var(--focus); background: var(--mark-soft); }
 @media (prefers-reduced-motion: no-preference) {
+  .notes { transition: opacity .16s, visibility .16s; }
   .pulse, .busy .dot { animation: pulse 1.2s ease-in-out infinite alternate; }
   .works i { animation: pulse .7s ease-in-out infinite alternate; } .works i:nth-child(2) { animation-delay: .2s; } .works i:nth-child(3) { animation-delay: .4s; }
   @keyframes pulse { from { opacity: .25; transform: scale(.85); } to { opacity: .8; transform: none; } }

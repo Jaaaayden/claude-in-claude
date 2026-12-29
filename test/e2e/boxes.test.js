@@ -338,7 +338,7 @@ test('Remove takes it out of every list and tab at once, and Undo brings all of 
   assert.ok(gone(await rows(main)) && (await rows(main)).length === rowsBefore.length - 2);
   const pill = await rect(ui(main, '.undo'));
   const panel = await rect(ui(main, '.panel'));
-  assert.ok(pill.left >= panel.left && pill.right <= panel.right && pill.bottom <= panel.bottom, JSON.stringify([pill, panel]));
+  assert.ok(pill.right <= panel.left && pill.bottom <= (await rect(main.locator('fieldset'))).top, 'with the other messages, under the main text: ' + JSON.stringify([pill, panel]));
   await ui(main, 'button:text-is("All conversations")').click();
   await settle();
   assert.ok(gone(await rows(main)), 'and from All conversations');

@@ -48,7 +48,7 @@ test('data and hotkeys from version 0.1 keep working', async () => {
   await seeMarks(main, ['1']);
   await main.keyboard.press('Alt+w'); // their own key still opens the list
   await ui(main, '.row').first().waitFor();
-  assert.deepEqual(await rows(main), [['1', 'Algebra', 1, ''], ['1.1', 'Half', 2, 'Not sent'], ['\u2713', 'Done one', 1, 'Understood']]);
+  assert.deepEqual(await rows(main), [['1', 'Algebra', 1, ''], ['1.1', 'Half', 2, 'Not sent'], ['\u2713', 'Done one', 1, 'Done']]);
   await ui(main, 'button:text-is("Hotkeys")').click();
   assert.equal(await ui(main, '[data-key=into]').innerText(), 'Not set');
   await main.keyboard.press('Escape');
@@ -172,7 +172,7 @@ test('if claude.ai refuses to load in a frame, the side chat opens in a window',
   await main.locator('body').press('Alt+w');
   await waitBox(win, 'Here is another passage to consider');
   await win.keyboard.press('Alt+s');
-  await toast(main, 'Passage 1 of 2');
+  await toast(main, 'Place 1 of 2');
   assert.deepEqual(await tabs(main), ['1 Algebra *']);
   await done(me);
 });

@@ -298,11 +298,11 @@
     function row(r) {
       const s = state;
       const on = r.id === picked;
-      const word = r.understood ? 'Understood' : s.popped.has(r.id) ? 'In a window' : s.busy.get(r.id) ? WORD[s.busy.get(r.id)] : ids.includes(r.id) ? 'Open' : r.url ? '' : 'Not sent';
+      const word = r.understood ? 'Done' : s.popped.has(r.id) ? 'In a window' : s.busy.get(r.id) ? WORD[s.busy.get(r.id)] : ids.includes(r.id) ? 'Open' : r.url ? '' : 'Not sent';
       const acts = on && [
         h('button', { 'data-key': 'o' + r.id, onclick: () => act.open(r.id, {}) }, 'Open', h('kbd', {}, 'Enter')),
         h('button', { 'data-key': 's' + r.id, onclick: () => act.toSource(r.id) }, 'Source', h('kbd', {}, 'J')),
-        r.understood ? '' : h('button', { 'data-key': 'u' + r.id, onclick: () => act.understood(r.id) }, 'Understood', h('kbd', {}, 'U')),
+        r.understood ? '' : h('button', { 'data-key': 'u' + r.id, title: 'Closes it and ticks it off', onclick: () => act.understood(r.id) }, 'Done', h('kbd', {}, 'D')),
         h('button', { 'data-key': 'd' + r.id, onclick: () => drop(r.id) }, 'Remove', h('kbd', {}, 'Del')),
       ];
       return h('div', {
@@ -357,7 +357,7 @@
         if (to !== undefined) pick(rows[Math.max(0, Math.min(rows.length - 1, to))].id);
         else if (e.key === 'Enter' && on.localName !== 'button') act.open(picked, {});
         else if (/^j$/i.test(e.key)) act.toSource(picked);
-        else if (/^u$/i.test(e.key)) act.understood(picked);
+        else if (/^[du]$/i.test(e.key)) act.understood(picked); // U: as in 0.4
         else if (e.key === 'Delete') drop(picked);
         else return false;
       } else return false;
@@ -376,6 +376,7 @@
       addFrame: panes.addFrame, dropFrame: panes.dropFrame, say: panes.say, paneRect: panes.rect, closeMenu: panes.closeMenu,
       setColumn: (width) => (wanted = width),
       isOpen: () => shown,
+      menuRect: () => panes.menuEl()?.getBoundingClientRect() || null,
       chipRect: (id) => tabs.querySelector(`[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect() || null,
       rect: () => el.getBoundingClientRect(),
       // One gentle ring where an answer has just come in.
@@ -384,7 +385,7 @@
         play(el.querySelector(`.pane.on[data-id="${CSS.escape(id)}"] .bell svg`), [0, -16, 13, -8, 5, 0].map((d) => ({ transform: `rotate(${d}deg)` })), 900, { easing: 'ease-in-out' });
         play(tabs.querySelector(`[data-id="${CSS.escape(id)}"] .dot`), [{ transform: 'none' }, { transform: 'scale(1.9)' }, { transform: 'none' }], 900, { easing: 'ease-in-out' });
       },
-      covers: () => !!size.dim, // the chat behind cannot be used
+      covers: () => shown && !!size.dim, // the chat behind cannot be used
       focusTab: () => (tabs.querySelector('[aria-current=true]') || closeButton).focus(),
       about: () => size.side + ' ' + size.width + ' x' + size.cols,
       // Where cards and messages go while the panel is open: over the side chat in use.

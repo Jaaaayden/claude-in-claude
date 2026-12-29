@@ -9,7 +9,7 @@
     ask: { what: 'Ask about it in a new side chat', key: 'Alt+Q' },
     into: { what: 'Add it to an open side chat', key: 'Alt+W' },
     back: { what: 'Bring it back to the main chat', key: 'Alt+B' },
-    link: { what: 'Link another side chat into this one', key: 'Alt+L' },
+    link: { what: 'Add from another side chat', key: 'Alt+L' },
     source: { what: 'Jump between a side chat and its source', key: 'Alt+S' },
     next: { what: 'Next side chat', key: 'Alt+J' },
     prev: { what: 'Previous side chat', key: 'Alt+K' },

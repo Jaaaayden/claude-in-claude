@@ -163,7 +163,7 @@ test('hotkeys work inside the frame: next, previous, by number, source and back,
   await scrollTo(main, 99999);
   assert.equal(await main.locator('h2:text-is("Geometry")').count(), 0);
   await box(geometry).press('Alt+s');
-  await toast(main, 'Source passage');
+  await toast(main, 'The lines you asked about');
   assert.deepEqual((await painted(main, 'rh-flash')).map((s) => s.slice(0, 21)), ['The area of a circle ']);
   await shot(main, '06-source');
   const seen = await main.locator('li:has-text("The area of a circle")').boundingBox();
@@ -177,7 +177,7 @@ test('hotkeys work inside the frame: next, previous, by number, source and back,
   await box(geometry).press('Alt+k');
   await settle();
   await box(square).press('Alt+s');
-  await toast(main, 'Source passage');
+  await toast(main, 'The lines you asked about');
   assert.equal((await tabs(main))[0], '1 Algebra *');
   assert.deepEqual(await painted(algebra, 'rh-flash'), ['The left side becomes a perfect square.']);
   await box(algebra).press('Alt+s');
@@ -196,9 +196,9 @@ test('hotkeys work inside the frame: next, previous, by number, source and back,
 test('passages with several places: Next goes to the second', async () => {
   await ui(main, '.tab:has-text("Algebra")').click();
   await press(main, 'source');
-  await toast(main, 'Passage 1 of 2');
+  await toast(main, 'Place 1 of 2');
   await ui(main, '.toast button:text-is("Next")').click();
-  await toast(main, 'Passage 2 of 2');
+  await toast(main, 'Place 2 of 2');
 });
 
 test('more passages go into an open side chat, after a draft, by a quick picker', async () => {
@@ -397,9 +397,9 @@ test('understood puts a side chat away, and its marker shows a tick', async () =
   await main.keyboard.press('Alt+m');
   const row = ui(main, '.row:has(b:text-is("Completing the square"))');
   await row.click();
-  await row.press('u');
+  await row.press('d');
   await settle();
-  assert.deepEqual((await rows(main)).find((r) => r[1] === 'Completing the square'), ['\u2713', 'Completing the square', 2, 'Understood']);
+  assert.deepEqual((await rows(main)).find((r) => r[1] === 'Completing the square'), ['\u2713', 'Completing the square', 2, 'Done']);
   await main.keyboard.press('Alt+1');
   await settle();
   assert.ok(!(await tabs(main)).some((t) => t.includes('Completing')));
@@ -487,7 +487,7 @@ test('a passage that changed is reported, not guessed', async () => {
   await me.openPage(GUIDE, main);
   await side(main);
   await press(main, 'source');
-  await toast(main, 'was not found');
+  await toast(main, 'not found');
   msg.html = old;
 });
 

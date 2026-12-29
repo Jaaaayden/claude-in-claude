@@ -238,13 +238,18 @@
       RH.motion.leave(el, 'translateY(-4px) scale(.97)', 130, () => el.remove());
       button.setAttribute('aria-expanded', 'false');
       if (back) button.focus();
+      act.menuChanged();
       return true;
     }
-    function openMenu(id, button, items) {
+    // groups: [[name, label, hotkey, action, title]] each, with a line between two groups.
+    function openMenu(id, button, groups) {
       if (menu && menu.id === id) return closeMenu(true);
       closeMenu();
-      const el = h('div', { class: 'menu', role: 'menu', 'aria-label': 'More' }, items.filter(Boolean).map(([name, label, key, go]) =>
-        h('button', { role: 'menuitem', 'data-do': name, onclick: () => (closeMenu(), go()) }, h('span', {}, label), key ? h('kbd', {}, key) : '')));
+      const el = h('div', { class: 'menu', role: 'menu', 'aria-label': 'More' }, groups.flatMap((items, i) => [
+        i ? h('hr') : null,
+        ...items.filter(Boolean).map(([name, label, key, go, title]) =>
+          h('button', { role: 'menuitem', 'data-do': name, title: title || '', onclick: () => (closeMenu(), go()) }, h('span', {}, label), key ? h('kbd', {}, key) : '')),
+      ]));
       // In the stage, not in the box: a low box would cut it off.
       const at = pane(id).el;
       stage.append(el);
@@ -255,6 +260,7 @@
       button.setAttribute('aria-expanded', 'true');
       RH.motion.play(el, [{ transform: 'translateY(-4px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
       el.firstChild.focus();
+      act.menuChanged();
     }
 
     // s: what panel.render gets. redraw(slot, make): draws and keeps the focus.
@@ -282,12 +288,12 @@
           h('button', {
             class: 'tool', 'data-key': id + 'more', 'data-do': 'more', title: 'More', 'aria-label': 'More for ' + name, 'aria-haspopup': 'menu', 'aria-expanded': String(!!menu && menu.id === id),
             onclick: (e) => openMenu(id, e.currentTarget, [
-              ['back', 'Copy selected text into the main chat', s.keys.back, () => act.back(id)],
-              ['link', 'Add context from another side chat', s.keys.link, () => act.link(id)],
-              shown.length > 1 && ['only', 'Show only this one', '', () => act.only(id)],
-              !s.popped.has(id) && ['pop', 'Move to its own window', '', () => act.popOut(id)],
-              ['done', 'Understood, put it away', '', () => act.understood(id)],
-              ['remove', 'Remove', '', () => act.remove(id)],
+              [['done', 'Mark as done', '', () => act.understood(id), 'Closes it and ticks it off. You can open it again.'],
+                ['back', 'Copy selected text into the main chat', s.keys.back, () => act.back(id)]],
+              [['link', 'Add from another side chat', s.keys.link, () => act.link(id), 'Its passages or its latest answer, e.g. from Geometry into Algebra'],
+                shown.length > 1 && ['only', 'Show only this one', '', () => act.only(id)],
+                !s.popped.has(id) && ['pop', 'Open in its own window', '', () => act.popOut(id)]],
+              [['remove', 'Remove from the list', '', () => act.remove(id), 'The chat itself stays on claude.ai']],
             ]),
           }, icon('more')),
           h('button', { class: 'tool', 'data-key': id + 'hide', 'data-do': 'hide', title: 'Close this side chat (it stays in the row above)', 'aria-label': 'Close ' + name, onclick: () => act.hide(id) }, icon('close')),
@@ -299,7 +305,7 @@
     // Keys inside an open menu. Returns true when it used the key.
     function key(e) {
       if (!menu) return false;
-      const items = [...menu.el.children];
+      const items = [...menu.el.querySelectorAll('[role=menuitem]')];
       const i = items.indexOf(e.composedPath()[0]);
       const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key];
       if (to !== undefined) items.at(to % items.length).focus();

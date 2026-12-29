@@ -1,4 +1,4 @@
-// Small things on top: a chip for picked passages, one card at a time, and a message line.
+// Small things on top: a chip for picked passages, one card at a time, and messages.
 (function () {
   const RH = globalThis.RH;
   if (RH.ROLE !== 'top') return;
@@ -26,18 +26,22 @@
     const toastSlot = h('div', { class: 'toast', role: 'status', hidden: true });
     const chip = h('button', { class: 'chip', hidden: true, onclick: () => act.showTray() });
     const ready = h('button', { class: 'ready', hidden: true }); // answers that came in while the panel is closed
-    dock.append(cardSlot, chip, ready, toastSlot);
+    dock.append(cardSlot, chip, ready);
     const undoSlot = h('div', { class: 'undo', role: 'status', hidden: true });
-    shadow.append(dock, undoSlot);
+    const notes = h('div', { class: 'notes' }, undoSlot, toastSlot); // every message, in one place
+    shadow.append(dock, notes);
 
     let card = null; // { name, key(e) }
     let before = null; // gives the focus back to what had it before the card opened
-    let timer = 0;
 
     // The question card stands by the text it is about. The rest goes over the top of the panel when it is
     // open, else clear of the page's message box.
     let spot = null;
     function place() {
+      placeCard();
+      placeNotes();
+    }
+    function placeCard() {
       if (spot && (card ? card.name === 'ask' : !cardSlot.hidden)) {
         const width = Math.min(360, innerWidth - 24);
         const height = cardSlot.offsetHeight;
@@ -93,61 +97,100 @@
       before = null;
     }
 
-    // buttons: [[label, action]]. ms 0 keeps the message until it is replaced or closed.
-    function toast(text, { buttons = [], ms = 5000, bad = false } = {}) {
-      clearTimeout(timer);
-      toastSlot.className = 'toast' + (bad ? ' bad' : '');
-      toastSlot.replaceChildren(
-        h('span', {}, text),
-        ...(ms ? [] : [h('button', { class: 'icon', 'aria-label': 'Dismiss', onclick: hush }, '\u00d7')]),
-        buttons.length ? h('div', { class: 'more' }, buttons.map(([label, run]) => h('button', { onclick: run }, label))) : ''
-      );
-      const fresh = toastSlot.hidden || toastSlot.inert;
-      toastSlot.hidden = toastSlot.inert = false;
-      if (fresh) RH.motion.enter(toastSlot, 'translateY(-6px)', 260);
-      place();
-      placeUndo();
-      if (ms) timer = setTimeout(hush, ms);
+    // --- messages ---
+    // They stand at the bottom of the main text, above its message box, or above the message box of the
+    // side chat when that covers the page. See noteArea in main.js. A message is never on an open menu:
+    // it waits until the menu is closed, and its time starts then.
+    const showing = (el) => !el.hidden && !el.inert;
+    const meet = (a, b) => a.left < b.right + 8 && b.left < a.right + 8 && a.top < b.bottom + 8 && b.top < a.bottom + 8;
+    let held = false;
+    function placeNotes() {
+      if (showing(toastSlot) || showing(undoSlot)) {
+        const { left, right, top, bottom } = act.noteArea();
+        notes.style.maxWidth = Math.min(600, right - left) + 'px';
+        const width = notes.offsetWidth;
+        const height = notes.offsetHeight;
+        const x = Math.max(8, Math.min(innerWidth - width - 8, (left + right - width) / 2));
+        const at = (y) => ({ left: x, right: x + width, top: y, bottom: y + height });
+        const low = at(Math.max(8, bottom - height));
+        const high = at(top);
+        const menu = act.menuRect();
+        const open = card && cardSlot.getBoundingClientRect();
+        const free = (r) => !(menu && meet(r, menu)) && !(open && meet(r, open));
+        const spot = [low, high].find(free) || low;
+        notes.style.left = spot.left + 'px';
+        notes.style.top = spot.top + 'px';
+        hold(!!menu && meet(spot, menu));
+      } else hold(false);
     }
-    function hush() {
-      if (toastSlot.hidden || toastSlot.inert) return;
-      toastSlot.inert = true;
-      RH.motion.leave(toastSlot, 'translateY(-6px)', 160, () => (toastSlot.hidden = true));
+    function hold(on) {
+      if (on === held) return;
+      held = notes.inert = on;
+      notes.classList.toggle('held', on);
+      for (const t of [toastTime, undoTime]) on ? t.stop() : t.go();
+    }
+    // Takes a message away after a while, but not while the pointer is on it or while it is held back.
+    function clock(end) {
+      let ms = 0;
+      let id = 0;
+      const stop = () => clearTimeout(id);
+      const go = () => {
+        stop();
+        if (ms && !held) id = setTimeout(end, ms);
+      };
+      return { stop, go, set: (n) => ((ms = n), go()) };
+    }
+    const toastTime = clock(hush);
+    const undoTime = clock(endUndo);
+    for (const [el, time] of [[toastSlot, toastTime], [undoSlot, undoTime]]) {
+      el.addEventListener('pointerenter', time.stop);
+      el.addEventListener('pointerleave', time.go);
+    }
+    function enterNote(el) {
+      const fresh = el.hidden || el.inert;
+      el.hidden = el.inert = false;
+      placeNotes();
+      if (fresh) RH.motion.enter(el, 'translateY(12px) scale(.96)', 320);
+    }
+    function leaveNote(el, after) {
+      el.inert = true;
+      RH.motion.leave(el, 'translateY(8px) scale(.97)', 170, () => ((el.hidden = true), after && after(), placeNotes()));
     }
 
-    // Something is gone, and can come back: a pill with Undo, for a few seconds.
-    let undoing = null; // { run, timer }
-    function undo(text, run) {
-      if (undoing) clearTimeout(undoing.timer);
-      undoing = { run, timer: setTimeout(endUndo, 6500) };
-      undoSlot.replaceChildren(h('span', {}, text), h('button', { onclick: () => takeBack(), title: 'Ctrl+Z' }, 'Undo'));
-      const fresh = undoSlot.hidden || undoSlot.inert;
-      undoSlot.hidden = undoSlot.inert = false;
-      placeUndo();
-      if (fresh) RH.motion.enter(undoSlot, 'translateY(10px) scale(.94)', 320);
-      undoSlot.onpointerenter = () => clearTimeout(undoing?.timer);
-      undoSlot.onpointerleave = () => undoing && (undoing.timer = setTimeout(endUndo, 3000));
+    // buttons: [[label, action, hotkey]]. ms 0 keeps the message until it is replaced or closed.
+    function toast(text, { buttons = [], ms = 5000, bad = false } = {}) {
+      toastSlot.className = 'toast' + (bad ? ' bad' : '');
+      toastSlot.replaceChildren(
+        h('div', { class: 'say' }, h('span', {}, text),
+          buttons.length ? h('div', { class: 'more' }, buttons.map(([label, run, k]) => h('button', { onclick: run }, label, k ? h('kbd', {}, k) : ''))) : ''),
+        ...(ms ? [] : [h('button', { class: 'icon', 'aria-label': 'Dismiss', onclick: hush }, '\u00d7')])
+      );
+      enterNote(toastSlot);
+      toastTime.set(ms);
     }
-    // `left` and `top`, since its transform is what moves.
-    function placeUndo() {
-      if (undoSlot.hidden) return;
-      const at = act.undoSpot();
-      undoSlot.style.maxWidth = Math.min(340, at.width - 24) + 'px';
-      undoSlot.style.left = at.left + at.width / 2 - undoSlot.offsetWidth / 2 + 'px';
-      const under = toastSlot.hidden || toastSlot.inert ? 0 : dock.offsetTop + toastSlot.offsetTop + toastSlot.offsetHeight + 8;
-      undoSlot.style.top = (at.low ? at.bottom - undoSlot.offsetHeight : Math.max(at.top, under)) + 'px';
+    function hush() {
+      toastTime.set(0);
+      if (showing(toastSlot)) leaveNote(toastSlot);
+    }
+
+    // Something is gone, and can come back: a message with Undo, for a few seconds.
+    let undoing = null; // what brings it back
+    function undo(text, run) {
+      undoing = run;
+      undoSlot.replaceChildren(h('div', { class: 'say' }, h('span', {}, text), h('div', { class: 'more' }, h('button', { onclick: () => takeBack(), title: 'Ctrl+Z' }, 'Undo'))));
+      enterNote(undoSlot);
+      undoTime.set(6500);
     }
     function endUndo() {
+      undoTime.set(0);
       if (!undoing) return;
-      clearTimeout(undoing.timer);
       undoing = null;
-      undoSlot.inert = true;
-      RH.motion.leave(undoSlot, 'translateY(6px) scale(.96)', 180, () => (undoSlot.hidden = true));
+      leaveNote(undoSlot);
     }
     // Returns true if there was something to take back.
     function takeBack() {
       if (!undoing) return false;
-      const { run } = undoing;
+      const run = undoing;
       endUndo();
       run();
       return true;
@@ -155,7 +198,6 @@
 
     // list: ids of side chats with an answer nobody has looked at, while the panel is closed.
     function setReady(list, name) {
-      placeUndo(); // the panel may have opened or closed
       const was = ready.hidden;
       ready.hidden = !list.length;
       if (!list.length) return;
@@ -349,8 +391,8 @@
       return false;
     }
 
-    addEventListener('resize', () => (place(), placeUndo()));
+    addEventListener('resize', place);
 
-    return { dock, undoSlot, place, close, toast, hush, undo, takeBack, setReady, setCount, showTray, showAsk, showPicker, showKeys, showCheck, key, name: () => card && card.name, rect: () => cardSlot.getBoundingClientRect() };
+    return { dock, notes, place, placeNotes, close, toast, hush, undo, takeBack, setReady, setCount, showTray, showAsk, showPicker, showKeys, showCheck, key, name: () => card && card.name, rect: () => cardSlot.getBoundingClientRect() };
   };
 })();

@@ -242,6 +242,7 @@
         if (!node.usage || node.usage.model !== model) ask('note', { id: f.id, model });
       }
       keepEdits(f);
+      if (panel.covers()) cards.placeNotes(); // its message box may have grown
       const url = f.side.url();
       if (url !== f.url) {
         f.url = url;
@@ -406,6 +407,7 @@
       return ask('go', { id, then: 'open' });
     }
     from = from || (way || still ? null : rectOf(id));
+    if (goBack) cards.hush(); // the way back was offered in a message
     goBack = null;
     if (node.understood) {
       tree = RH.editNode(tree, id, { understood: false });
@@ -524,7 +526,32 @@
     },
     area: () => panel.area(),
     about: () => panel.about(),
-    moved: (ms) => marks.follow(ms),
+    // The layout changed, or changes for `ms`: what stands on the page goes along.
+    moved(ms) {
+      marks.follow(ms);
+      const until = performance.now() + ms;
+      const step = () => {
+        cards.placeNotes();
+        if (performance.now() < until) requestAnimationFrame(step);
+      };
+      step();
+    },
+    menuRect: () => panel.menuRect(),
+    menuChanged: () => cards.placeNotes(),
+    // Where messages go: the bottom of the main text. When the panel covers that, the side chat in use.
+    noteArea() {
+      if (!panel.covers()) {
+        const view = page.viewArea();
+        const box = page.boxArea();
+        const right = panel.isOpen() ? panel.rect().left - 8 : innerWidth - 8;
+        return { left: Math.max(8, box ? box.left : view.left), right: Math.min(right, box ? box.right : view.right), top: view.top + 12, bottom: (box && box.top > 120 ? box.top : view.bottom) - 12 };
+      }
+      const f = view === 'chat' && frames.get(active);
+      const at = (f && panel.paneRect(active)) || panel.rect();
+      const box = f && f.side && !f.el.inert && f.side.page.boxArea();
+      const low = box && box.top > 120 ? f.el.getBoundingClientRect().top + box.top - 12 : at.bottom - 60;
+      return { left: at.left + 8, right: at.right - 8, top: at.top + 40, bottom: low };
+    },
     keepWidth: (width) => chrome.storage.local.set({ boxWidth: width }),
     keepSizes: (boxSizes) => chrome.storage.local.set({ boxSizes }),
     setStacked(on) {
@@ -758,7 +785,7 @@
         toBox();
       }
       goBack = id;
-      say('Looking for the passage\u2026', { ms: 0 });
+      say('Looking for the lines\u2026', { ms: 0 });
       const at = (work) => (home === self ? work({ page, marks }) : within(home, work));
       const status = await at(async (s) => {
         await s.page.waitFor(() => s.page.messages().length, 15000);
@@ -767,15 +794,15 @@
       if (status === null) return;
       if (status === 'found') at((s) => void s.marks.flash(p));
       const total = node.passages.length;
-      const which = total > 1 ? 'Passage ' + (i + 1) + ' of ' + total : 'Source passage';
+      const which = total > 1 ? 'Place ' + (i + 1) + ' of ' + total + ' you asked about' : 'The lines you asked about';
       const quote = '\u201c' + p.anchor.quote.slice(0, 80) + '\u201d';
       const text = {
-        found: which + ': ' + (node.question || node.subject),
-        missing: which + ' was not found. The answer may have changed: ' + quote,
-        ambiguous: which + ' appears more than once, so no jump: ' + quote,
+        found: which + ' in \u201c' + nameOf(id) + '\u201d',
+        missing: which + (total > 1 ? ' was' : ' were') + ' not found. The answer may have changed: ' + quote,
+        ambiguous: which + (total > 1 ? ' appears' : ' appear') + ' more than once, so there is no jump: ' + quote,
         stopped: 'Stopped looking, since you scrolled',
       }[status];
-      const buttons = [['Back to ' + nameOf(id), () => (cards.hush(), openChat(id))]];
+      const buttons = [['Back to side chat', () => (cards.hush(), openChat(id)), keys.source]];
       if (total > 1) buttons.unshift(['Next', () => act.toSource(id, (i + 1) % total)]);
       say(text, { buttons, ms: status === 'found' ? 9000 : 0, bad: status === 'missing' || status === 'ambiguous' });
     },
@@ -861,11 +888,6 @@
       });
     },
     undo: () => cards.takeBack(),
-    // Over the list, or below the head of a box, where no message box is.
-    undoSpot() {
-      const r = panel.isOpen() ? panel.rect() : { left: innerWidth - 420, width: 420, top: 0, bottom: innerHeight };
-      return { left: r.left, width: r.width, top: panel.isOpen() ? 84 : 60, bottom: r.bottom - 60, low: panel.isOpen() && view === 'list' };
-    },
     async popOut(id) {
       const f = frames.get(id);
       if (f) putAway(f);
@@ -1056,7 +1078,7 @@
       e.stopImmediatePropagation();
     } else if (inside) {
       e.stopImmediatePropagation(); // typing in our parts must not reach the page
-      if (e.composedPath().includes(cards.dock)) cards.key(e);
+      if ([cards.dock, cards.notes].some((x) => e.composedPath().includes(x))) cards.key(e);
       else if (e.composedPath().includes(panel.el)) panel.key(e);
     }
   }, true);
