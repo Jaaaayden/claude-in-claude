@@ -2,7 +2,7 @@
 // One long session, in order: later tests build on earlier ones.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { makePerson, GUIDE, TRIP, shot, ui, box, boxText, waitBox, count, select, scrollTo, painted, side, pane, press, asks, tabs, rows, marks, seeMarks, toast, rect } = require('./person.js');
+const { makePerson, GUIDE, TRIP, shot, ui, box, boxText, waitBox, count, select, scrollTo, painted, side, pane, press, asks, tabs, rows, marks, seeMarks, toast, rect, option } = require('./person.js');
 
 let me;
 let main;
@@ -494,7 +494,7 @@ test('a passage that changed is reported, not guessed', async () => {
 test('hotkeys can be changed, also the numbered one, and clashes are refused', async () => {
   await me.openPage(GUIDE, main);
   await main.keyboard.press('Alt+m');
-  await ui(main, 'button:text-is("Hotkeys")').click();
+  await option(main, 'keys');
   await ui(main, '[data-key=map]').click();
   await main.keyboard.press('Alt+d');
   await ui(main, '.hint:has-text("used by Chrome")').waitFor();
@@ -506,7 +506,7 @@ test('hotkeys can be changed, also the numbered one, and clashes are refused', a
   algebra = await side(main);
   await box(algebra).press('Alt+y'); // the new key, inside the frame
   await ui(main, '.rows').waitFor();
-  await ui(main, 'button:text-is("Check this page")').click();
+  await option(main, 'check');
   await ui(main, '.checks').waitFor();
   assert.equal(await ui(main, '.checks b.no').count(), 0);
   await main.keyboard.press('Escape');

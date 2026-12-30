@@ -6,8 +6,9 @@
   if (RH.ROLE !== 'top') return;
   const { h } = RH;
 
-  // act: what a pane can ask for. icon(name), stage: where they go. busyWith(on): a drag is going on.
-  RH.makePanes = function (stage, act, icon, busyWith) {
+  // act: what a pane can ask for. icon(name), stage: where they go. busyWith(on): a drag is going on. menu: see
+  // menu.js.
+  RH.makePanes = function (stage, act, icon, busyWith, menu) {
     const all = new Map(); // id -> { el, head, body, notice, frame, said }
     let shown = [];
     let cols = 1;
@@ -230,46 +231,13 @@
 
     // --- the line above each ---------------------------------------------------------------------
 
-    let menu = null; // { id, el, button }
-    function closeMenu(back) {
-      if (!menu) return false;
-      const { el, button } = menu;
-      menu = null;
-      RH.motion.leave(el, 'translateY(-4px) scale(.97)', 130, () => el.remove());
-      button.setAttribute('aria-expanded', 'false');
-      if (back) button.focus();
-      act.menuChanged();
-      return true;
-    }
-    // groups: [[name, label, hotkey, action, title, small text]] each, with a line between two groups.
-    function openMenu(id, button, groups, { label: called = 'More', hint } = {}) {
-      const what = button.dataset.do;
-      if (menu && menu.id === id && menu.what === what) return closeMenu(true);
-      closeMenu();
-      const el = h('div', { class: 'menu', role: 'menu', 'aria-label': called }, groups.flatMap((items, i) => [
-        i ? h('hr') : null,
-        ...items.filter(Boolean).map(([name, label, key, go, title, small]) =>
-          h('button', { role: 'menuitem', 'data-do': name, title: title || '', onclick: () => (closeMenu(true), go()) }, h('span', {}, label, small ? h('small', {}, small) : ''), key ? h('kbd', {}, key) : '')),
-      ]), hint ? h('p', { class: 'hint' }, hint) : null);
-      // In the stage, not in the box: a low box would cut it off.
-      const at = pane(id).el;
-      stage.append(el);
-      const below = at.offsetTop + 32;
-      const edge = stage.getBoundingClientRect().right - button.getBoundingClientRect().right; // under its button
-      el.style.right = Math.max(4, Math.min(what === 'more' ? stage.clientWidth - at.offsetLeft - at.offsetWidth + 6 : edge, stage.clientWidth - el.offsetWidth - 4)) + 'px';
-      el.style.top = Math.max(4, Math.min(below, stage.clientHeight - el.offsetHeight - 6)) + 'px';
-      menu = { id, el, button, what };
-      button.setAttribute('aria-expanded', 'true');
-      RH.motion.play(el, [{ transform: 'translateY(-4px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
-      el.firstChild.focus();
-      act.menuChanged();
-    }
+    const headButton = (id, what) => all.get(id)?.head.querySelector(`[data-do=${what}]`) || null;
 
     // What of this side chat goes to the main chat?
     function askUse(id) {
-      const button = all.get(id)?.head.querySelector('[data-do=use]');
+      const button = headButton(id, 'use') || headButton(id, 'more');
       if (!button || !shown.includes(id)) return;
-      openMenu(id, button, [[
+      menu.open(button, 'use', id, [[
         ['answer', 'Last answer', '', () => act.useAnswer(id), '', 'All of it'],
         ['summary', 'Short summary', '', () => act.useSummary(id), '', 'Asks for 3 lines here, and you press Send'],
       ]], { label: 'Use in main chat', hint: 'For less, select it first, e.g. one line' });
@@ -277,63 +245,58 @@
 
     // s: what panel.render gets. redraw(slot, make): draws and keeps the focus.
     function render(s, redraw) {
-      if (menu && !shown.includes(menu.id)) closeMenu();
+      const open = menu.now();
+      if (open && all.has(open.id) && !shown.includes(open.id)) menu.close();
       for (const id of shown) {
         const c = s.chats.find((x) => x.id === id);
         if (!c) continue;
         const p = pane(id);
-        const name = c.subject || 'Untitled';
+        const name = RH.chatName(c);
         p.el.className = p.el.className.replace(/ (at|busy|new)\b/g, '') + (id === s.active && shown.length > 1 ? ' at' : '') + (s.busy.get(id) ? ' ' + s.busy.get(id) : '');
         p.el.setAttribute('aria-label', 'Side chat ' + c.n + ', ' + name);
         const tip = (text, key) => text + (key ? ' (' + key + ')' : '');
         const state = s.busy.get(id);
+        const ready = !!s.sums.get(id)?.ready;
+        const useTip = ready ? 'Puts the summary into the main chat\u2019s message box' : 'Puts what you selected here into the main chat\u2019s message box, or the last answer';
+        const sourceTip = 'Go to the lines this is about';
         redraw(p.head, () => [
           h('span', { class: 'num' }, c.n),
           h('div', { class: 'path', title: name + ': ' + (c.question || 'Please explain this.') },
             (s.paths.get(id) || []).slice(1, -1).flatMap((n) => [
-              h('button', { 'data-key': id + 'p' + n.id, title: 'Open ' + (n.subject || 'Untitled'), onclick: () => act.open(n.id, {}) }, n.subject || 'Untitled'),
+              h('button', { 'data-key': id + 'p' + n.id, title: 'Open ' + RH.chatName(n), onclick: () => act.open(n.id, {}) }, RH.chatName(n)),
               h('span', { class: 'sep', 'aria-hidden': 'true' }, '\u203a')]),
             h('b', {}, name)),
           state === 'busy' ? h('span', { class: 'works', role: 'img', 'aria-label': 'Answering', title: 'Answering' }, h('i'), h('i'), h('i')) : '',
           state === 'new' ? h('span', { class: 'bell', role: 'img', 'aria-label': 'Answer ready', title: 'Answer ready' }, icon('bell')) : '',
+          s.few && !ready ? '' : h('button', {
+            class: 'tool wide use' + (ready ? ' hot' : ''), 'data-key': id + 'use', 'data-do': 'use', 'aria-haspopup': 'menu', 'aria-expanded': String(menu.is('use', id)),
+            title: tip(useTip, s.keys.back), onclick: (e) => e.detail < 2 && act.use(id), // a double click is one click
+          }, ready ? 'Use the summary' : 'Use in main chat'),
+          s.few ? '' : h('button', { class: 'tool wide', 'data-key': id + 'source', 'data-do': 'source', title: tip(sourceTip, s.keys.source), 'aria-label': 'Source', onclick: () => act.toSource(id) }, icon('source'), h('span', {}, 'Source')),
           h('button', {
-            class: 'tool wide use' + (s.sums.get(id)?.ready ? ' hot' : ''), 'data-key': id + 'use', 'data-do': 'use', 'aria-haspopup': 'menu', 'aria-expanded': String(!!menu && menu.id === id && menu.what === 'use'),
-            title: tip(s.sums.get(id)?.ready ? 'Puts the summary into the main chat\u2019s message box' : 'Puts what you selected here into the main chat\u2019s message box, or the last answer', s.keys.back), onclick: (e) => e.detail < 2 && act.use(id), // a double click is one click
-          }, s.sums.get(id)?.ready ? 'Use the summary' : 'Use in main chat'),
-          h('button', { class: 'tool wide', 'data-key': id + 'source', 'data-do': 'source', title: tip('Go to the lines this is about', s.keys.source), 'aria-label': 'Source', onclick: () => act.toSource(id) }, icon('source'), h('span', {}, 'Source')),
-          h('button', {
-            class: 'tool', 'data-key': id + 'more', 'data-do': 'more', title: 'More', 'aria-label': 'More for ' + name, 'aria-haspopup': 'menu', 'aria-expanded': String(!!menu && menu.id === id && menu.what === 'more'),
-            onclick: (e) => openMenu(id, e.currentTarget, [
+            class: 'tool', 'data-key': id + 'more', 'data-do': 'more', title: 'More', 'aria-label': 'More for ' + name, 'aria-haspopup': 'menu', 'aria-expanded': String(menu.is('more', id)),
+            onclick: (e) => menu.open(e.currentTarget, 'more', id, [
+              s.few ? [
+                ['use', ready ? 'Use the summary' : 'Use in main chat', s.keys.back, () => act.use(id), useTip],
+                ['source', 'Show its lines', s.keys.source, () => act.toSource(id), sourceTip]] : [],
               [['done', 'Mark as done', '', () => act.understood(id), 'Closes it and ticks it off. You can open it again.']],
-              [['link', 'Add from another side chat', s.keys.link, () => act.link(id), 'Its passages or its latest answer, e.g. from Geometry into Algebra'],
+              [s.others && ['link', 'Add from another side chat', s.keys.link, () => act.link(id), 'Its passages or its latest answer, e.g. from Geometry into Algebra'],
                 shown.length > 1 && ['only', 'Show only this one', '', () => act.only(id)],
-                c.url && ['group', 'Keep it with its main chat', '', () => act.showGroup(id), 'In Claude\u2019s own list: a section, or a name such as \u201cSubchat of Algebra: Roots\u201d'],
-                !s.popped.has(id) && ['pop', 'Open in its own window', '', () => act.popOut(id)]],
+                c.url && ['group', 'Its name in Claude\u2019s list', '', () => act.showGroup(id), 'e.g. \u201cSubchat of Algebra: Roots\u201d'],
+                !s.popped.has(id) && ['pop', 'Open in its own window', '', () => act.popOut(id)],
+                s.few && ['list', 'All side chats', s.keys.map, () => act.toggleList()]],
               [['remove', 'Remove from the list', '', () => act.remove(id), 'The chat itself stays on claude.ai']],
             ]),
           }, icon('more')),
-          h('button', { class: 'tool', 'data-key': id + 'hide', 'data-do': 'hide', title: 'Close this side chat (it stays in the row above)', 'aria-label': 'Close ' + name, onclick: () => act.hide(id) }, icon('close')),
+          h('button', { class: 'tool', 'data-key': id + 'hide', 'data-do': 'hide', title: s.bare ? tip('Close', s.keys.panel) : 'Close this side chat (it stays in the row above)', 'aria-label': 'Close ' + name, onclick: () => act.hide(id) }, icon('close')),
         ]);
-        if (menu && menu.id === id) menu.button = p.head.querySelector(`[data-do=${menu.what}]`);
+        if (open && open.id === id) open.button = headButton(id, open.what) || headButton(id, 'more');
       }
     }
 
-    // Keys inside an open menu. Returns true when it used the key.
-    function key(e) {
-      if (!menu) return false;
-      const items = [...menu.el.querySelectorAll('[role=menuitem]')];
-      const i = items.indexOf(e.composedPath()[0]);
-      const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key];
-      if (to !== undefined) items.at(to % items.length).focus();
-      else if (e.key === 'Escape') closeMenu(true);
-      else return false;
-      return true;
-    }
-
     return {
-      show, setSizes: (s) => (sizes = s), addFrame, dropFrame, say, render, key, place, closeMenu, askUse,
+      show, setSizes: (s) => (sizes = s), addFrame, dropFrame, say, render, place, askUse, headButton,
       rect: (id) => all.get(id)?.el.getBoundingClientRect(),
-      menuEl: () => menu && menu.el,
     };
   };
 })();

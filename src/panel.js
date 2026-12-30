@@ -37,12 +37,14 @@
     const strip = h('div', { class: 'strip', hidden: true });
     const stage = h('div', { class: 'stage' });
     const list = h('div', { class: 'list', hidden: true });
-    const inner = h('div', { class: 'inner' }, h('div', { class: 'bar' }, tabs, wayButton, listButton, closeButton), strip, stage, list);
+    const bar = h('div', { class: 'bar' }, tabs, wayButton, listButton, closeButton);
+    const inner = h('div', { class: 'inner' }, bar, strip, stage, list);
     const grip = h('div', { class: 'grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Panel width', tabIndex: 0, title: 'Drag to resize, double-click to fill the free space' });
     const el = h('section', { class: 'panel', role: 'complementary', 'aria-label': 'Side chats', hidden: true }, sheet, inner, grip);
     const scrim = h('button', { class: 'scrim', hidden: true, onclick: () => act.closePanel() }, h('span', {}, 'Back to the chat'));
     shadow.append(scrim, el);
-    const panes = RH.makePanes(stage, act, icon, (on) => el.classList.toggle('sizing', on));
+    const menu = RH.makeMenu(el, () => act.menuChanged());
+    const panes = RH.makePanes(stage, act, icon, (on) => el.classList.toggle('sizing', on), menu);
 
     let wanted = null; // the width the person chose for one side chat; null: what is free
     let stacked = false; // the person wants them on top of each other
@@ -218,20 +220,25 @@
     }
     const tipFor = (text, key) => text + (key ? ' (' + key + ')' : '');
 
-    // s: { chats, active, view: 'chat' | 'list', all, query, groups, self, popped, busy, tray, keys, paths }
+    // s: { chats, active, view: 'chat' | 'list', all, query, groups, self, popped, busy, tray, keys, paths, few, others }
+    // few: only what a first question needs is on show, the rest is in the menus. others: is there another side
+    // chat to add to, or from?
     let state = null;
     const WORD = { busy: 'Answering', new: 'Answer ready' };
     let scrolledTo = null;
     function render(s) {
       state = s;
+      // One side chat has its name and its Close on its own line already.
+      s.bare = s.few && s.view === 'chat' && s.chats.filter((c) => !c.understood || ids.includes(c.id)).length < 2;
+      bar.hidden = s.bare;
       RH.motion.flip(tabs, () => redraw(tabs, () => s.chats.filter((c) => !c.understood || ids.includes(c.id)).map((c) => {
         const up = ids.includes(c.id) && s.view === 'chat';
         const state = s.busy.get(c.id);
         return h('button', {
           class: 'tab ' + (up ? 'up ' : '') + (state || ''), 'data-key': c.id, 'data-id': c.id,
-          'aria-pressed': String(up), 'aria-current': String(up && c.id === s.active), title: (c.subject || 'Untitled') + ': ' + (c.question || 'Please explain this.') + (state ? '\n' + WORD[state] : ''),
+          'aria-pressed': String(up), 'aria-current': String(up && c.id === s.active), title: RH.chatName(c) + ': ' + (c.question || 'Please explain this.') + (state ? '\n' + WORD[state] : ''),
           onclick: () => act.toggleChat(c.id, null, true),
-        }, h('span', { class: 'num' }, c.n), h('span', { class: 'name' }, c.subject || 'Untitled'), state ? h('span', { class: 'dot', role: 'img', 'aria-label': WORD[state] }) : '');
+        }, h('span', { class: 'num' }, c.n), h('span', { class: 'name' }, RH.chatName(c)), state ? h('span', { class: 'dot', role: 'img', 'aria-label': WORD[state] }) : '');
       })));
       const on = tabs.querySelector('[aria-current=true]');
       if (on && scrolledTo !== s.active) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -249,9 +256,10 @@
       strip.hidden = !s.tray;
       if (s.tray) {
         redraw(strip, () => [
-          h('button', { class: 'plain count', 'data-key': 't', onclick: () => act.showTray() }, many(s.tray, 'passage') + ' picked'), h('span', { class: 'grow' }),
-          h('button', { 'data-key': 'i', onclick: () => act.into() }, 'Add to a side chat', s.keys.into ? h('kbd', {}, s.keys.into) : ''),
-          h('button', { 'data-key': 'a', onclick: () => act.ask() }, 'New', s.keys.ask ? h('kbd', {}, s.keys.ask) : ''),
+          h('button', { class: 'plain count', 'data-key': 't', onclick: () => act.showTray() }, many(s.tray, 'passage') + ' picked'),
+          h('button', { class: 'plain', 'data-key': 'c', 'data-do': 'clear', title: 'Unpicks them all. For one, click it in the text', onclick: () => act.clearTray() }, 'Clear'), h('span', { class: 'grow' }),
+          s.chats.some((c) => !c.understood) || s.others ? h('button', { 'data-key': 'i', 'data-do': 'into', title: 'Adds them to a side chat you have', onclick: () => act.into() }, 'Add to\u2026', s.keys.into && !s.few ? h('kbd', {}, s.keys.into) : '') : '',
+          h('button', { 'data-key': 'a', 'data-do': 'ask', title: 'Asks about them in a new side chat', onclick: () => act.ask() }, 'Ask', s.keys.ask && !s.few ? h('kbd', {}, s.keys.ask) : ''),
         ]);
       }
       if (s.view === 'list') drawList();
@@ -263,9 +271,14 @@
     const search = h('input', { type: 'text', class: 'search', placeholder: 'Search, e.g. algebra', 'aria-label': 'Search side chats', oninput: () => act.search(search.value) });
     const rowsBox = h('div', { class: 'rows', role: 'tree', 'aria-label': 'Side chats' });
     const scope = h('div', { class: 'scope', role: 'group', 'aria-label': 'Which side chats' });
-    const projectButton = h('button', { class: 'plain where', 'data-do': 'project', onclick: () => (state.project && state.project.on ? act.showProject() : act.showGroup()) });
-    list.append(h('div', { class: 'top' }, scope, search), rowsBox, h('div', { class: 'foot' }, projectButton, h('span', { class: 'grow' }),
-      h('button', { class: 'plain', onclick: () => act.showKeys() }, 'Hotkeys'), h('button', { class: 'plain', onclick: () => act.showCheck() }, 'Check this page')));
+    const projectButton = h('button', { class: 'plain where', 'data-do': 'project', onclick: () => act.showProject('project') });
+    const optionsButton = h('button', { class: 'plain', 'data-do': 'options', 'aria-haspopup': 'menu', onclick: () => menu.open(optionsButton, 'options', 'list', [
+      [['few', state.few ? 'Show all buttons' : 'Show fewer buttons', '', () => act.setFew(!state.few), '', state.few ? 'e.g. Pick, Source and Use in main chat' : 'The rest moves into the \u22ef menus']],
+      [['keys', 'Hotkeys', '', () => act.showKeys()],
+        !(state.project && state.project.on) && ['project', 'Start new ones in a project', '', () => act.showProject('options')],
+        ['check', 'Check this page', '', () => act.showCheck(), 'What Rabbit Hole finds on it']],
+    ], { label: 'Options' }) }, 'Options');
+    list.append(h('div', { class: 'top' }, scope, search), rowsBox, h('div', { class: 'foot' }, projectButton, h('span', { class: 'grow' }), optionsButton));
 
     let scopeWas = null;
     const groupsNow = () => (state.all ? state.groups : state.chats.length ? [{ chat: null, rows: state.chats }] : []);
@@ -276,7 +289,8 @@
       const rows = rowsNow();
       if (!rows.some((r) => r.id === picked)) picked = (rows.find((r) => r.id === s.active) || rows[0] || {}).id || null;
       search.hidden = !s.all;
-      projectButton.textContent = s.project && s.project.on ? 'New ones start in ' + RH.projectLabel(s.project) : 'Keep them with their main chat';
+      projectButton.hidden = !(s.project && s.project.on);
+      if (!projectButton.hidden) projectButton.textContent = 'New ones start in ' + RH.projectLabel(s.project);
       if (search.value !== s.query) search.value = s.query;
       redraw(scope, () => [['This conversation', false], ['All conversations', true]].map(([label, all]) =>
         h('button', { 'data-key': label, 'aria-pressed': String(s.all === all), onclick: () => act.showAll(all) }, label)));
@@ -291,7 +305,7 @@
         }
         return groupsNow().flatMap((g) => [
           g.chat && h('button', { class: 'group', 'data-key': 'g' + g.chat.id, title: 'Go to this conversation', onclick: () => act.toConversation(g.chat.id) },
-            h('span', {}, g.chat.subject || 'Untitled'), g.chat.id === s.self ? h('i', {}, 'on screen') : ''),
+            h('span', {}, RH.chatName(g.chat)), g.chat.id === s.self ? h('i', {}, 'on screen') : ''),
           ...g.rows.map(row),
         ].filter(Boolean));
       }));
@@ -314,7 +328,7 @@
         ondblclick: (e) => !e.target.closest('button') && act.open(r.id, {}),
       },
         h('span', { class: 'num' }, r.understood ? '\u2713' : r.n),
-        h('div', { class: 'what' }, h('div', { class: 'line' }, h('b', {}, r.subject || 'Untitled'), h('span', { class: 'state' }, word)),
+        h('div', { class: 'what' }, h('div', { class: 'line' }, h('b', {}, RH.chatName(r)), h('span', { class: 'state' }, word)),
           h('div', { class: 'q' }, r.question || 'Please explain this.'), acts && h('div', { class: 'acts' }, acts)));
     }
     function pick(id) {
@@ -343,7 +357,7 @@
       const on = e.composedPath()[0];
       if ((e.ctrlKey || e.metaKey) && /^z$/i.test(e.key) && on !== search && act.undo()) return e.preventDefault(), true;
       if (e.ctrlKey || e.altKey || e.metaKey) return false;
-      if (panes.key(e)) return e.preventDefault(), true;
+      if (menu.key(e)) return e.preventDefault(), true;
       if (e.key === 'Escape') {
         if (state.view === 'list' && ids.length) act.toggleList();
         else act.closePanel();
@@ -367,18 +381,12 @@
       return true;
     }
 
-    // A click elsewhere closes an open menu.
-    shadow.addEventListener('pointerdown', (e) => {
-      const menu = panes.menuEl();
-      if (menu && !menu.contains(e.target) && !e.target.closest('[aria-haspopup=menu]')) panes.closeMenu();
-    }, true);
-
     return {
       el, open, close, render, setPanes, canHold, key, focusList, setWidth, check, setStacked, refocus, setSizes: panes.setSizes,
-      addFrame: panes.addFrame, dropFrame: panes.dropFrame, say: panes.say, paneRect: panes.rect, closeMenu: panes.closeMenu, askUse: panes.askUse,
+      addFrame: panes.addFrame, dropFrame: panes.dropFrame, say: panes.say, paneRect: panes.rect, closeMenu: menu.close, askUse: panes.askUse,
       setColumn: (width) => (wanted = width),
       isOpen: () => shown,
-      menuRect: () => panes.menuEl()?.getBoundingClientRect() || null,
+      menuRect: () => menu.el()?.getBoundingClientRect() || null,
       chipRect: (id) => tabs.querySelector(`[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect() || null,
       rect: () => el.getBoundingClientRect(),
       // One gentle ring where an answer has just come in.
@@ -390,12 +398,14 @@
       covers: () => shown && !!size.dim, // the chat behind cannot be used
       focusTab: () => (tabs.querySelector('[aria-current=true]') || closeButton).focus(),
       about: () => size.side + ' ' + size.width + ' x' + size.cols,
-      // Where cards and messages go while the panel is open: over the side chat in use.
-      area() {
+      // The button a card belongs to: 'options' or 'project' in the list, 'count', 'into' or 'ask' in the row of
+      // picked passages, else the menu button of side chat `id`. What is not on show gives way to the button
+      // for the list.
+      anchor(what, id) {
         if (!shown) return null;
-        const p = state && state.view === 'chat' && state.active && !run && panes.rect(state.active);
-        const at = p && p.width ? p : { right: innerWidth, width: size.width, top: RH.PANEL.bar };
-        return { right: innerWidth - at.right + 10, width: Math.min(380, at.width - 20), top: at.top + 38, bottom: innerHeight - 10 };
+        const at = { options: optionsButton, project: projectButton, count: strip.querySelector('.count'), into: strip.querySelector('[data-do=into]'), ask: strip.querySelector('[data-do=ask]') }[what] || panes.headButton(id, 'more');
+        const on = [at, listButton, panes.headButton(state && state.active, 'more')].find((x) => x && x.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true }));
+        return on ? on.getBoundingClientRect() : null;
       },
     };
   };

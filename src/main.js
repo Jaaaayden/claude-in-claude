@@ -18,7 +18,7 @@
   let query = '';
   let project = null; // where new side chats start, see project.js
   let projectTip = true; // was the offer made?
-  let groupTip = true; // and the one about Claude's own list?
+  let few = false; // only the buttons a first question needs, see setFew
   let goBack = null; // after a jump to a source: the side chat to return to
   const seen = new Map(); // conversation -> { id, open, panes }, to restore the panel when returning to it
 
@@ -29,7 +29,7 @@
   shadow.adoptedStyleSheets = [css];
 
   const say = (text, more) => cards.toast(text, more);
-  const nameOf = (id) => (tree.nodes[id] && tree.nodes[id].subject) || 'Untitled';
+  const nameOf = (id) => RH.chatName(tree.nodes[id]);
   const chatKey = () => RH.chatKey(location.href, RH.CHAT_PATH);
   const { squash } = RH;
 
@@ -55,6 +55,7 @@
   // Text is for the chat that was on screen when the person asked for it. That may take a while, and they may
   // go to another chat or start typing. landed: the address whose chat is known to be `self`.
   let landed = null;
+  let landedAt = 0;
   const settled = () => landed === location.pathname;
   const settle = () => page.waitFor(settled, 8000);
   const aimNow = () => ({ self, since: Date.now() });
@@ -126,7 +127,7 @@
     if (old) dropFrame(old); // something removed it from the page
     const node = tree.nodes[id];
     const url = node.url || RH.startUrl(project, node, RH.NEW_CHAT_URL);
-    const f = { id, el: panel.addFrame(id, url, node.subject || 'Untitled'), inProject: !node.url && url !== RH.NEW_CHAT_URL ? project : null, side: null, wait: hope(), gone: hope(), used: ++clock, work: Promise.resolve() };
+    const f = { id, el: panel.addFrame(id, url, RH.chatName(node)), inProject: !node.url && url !== RH.NEW_CHAT_URL ? project : null, side: null, wait: hope(), gone: hope(), used: ++clock, work: Promise.resolve() };
     frames.set(id, f);
     f.el.addEventListener('load', () => {
       let ours = false;
@@ -263,7 +264,7 @@
         f.clean = side.page.sameText(side.page.unsent(), f.seed);
         side.tidy(); // before the box is seen
         side.page.showSend();
-        if (how !== 'moved') filled(how, f.seed, node.subject, f.id, f.fell);
+        if (how !== 'moved') filled(how, f.seed, f.id, f.fell);
         f.fell = null;
         f.wait.done(side);
       }).catch(() => {});
@@ -293,6 +294,8 @@
       if (f && isUp(f.id)) act.focusChat(f.id);
     },
     more: () => openChats().length > 0,
+    few: () => few,
+    unpick: (passage) => act.unpick(passage),
     // A button on the selection in a frame.
     pill(el, what) {
       const f = frameOf(el);
@@ -409,7 +412,6 @@
     await ask('link', { id: f.id, url, ok, framed: true });
     if (ok) {
       cards.hush(); // the hint to press Send has done its work
-      tipGroup();
     } else say('This chat does not hold the question, so it is not on the map');
   }
 
@@ -427,7 +429,7 @@
 
   function draw() {
     panel.render({
-      chats: chats(), active, view, all, query, self, popped, busy, sums, tray: tray.length, keys, project,
+      chats: chats(), active, view, all, query, self, popped, busy, sums, tray: tray.length, keys, project, few, others: family().length > 1,
       groups: view === 'list' && all ? RH.groupsOf(tree, query) : [],
       paths: new Map(self ? panes.map((id) => [id, RH.pathOf(tree, id).slice(RH.pathOf(tree, self).length - 1)]) : []),
     });
@@ -435,12 +437,13 @@
     const ready = panel.isOpen() ? [] : openChats().filter((c) => busy.get(c.id) === 'new').map((c) => c.id);
     cards.setReady(ready, ready.length ? nameOf(ready[0]) : '');
     drawMarks();
+    page.tagList(lineFor);
   }
 
   // Each page gets the passages that were picked in it: the chat on screen, and every loaded frame.
   const homeOf = (p, node) => p.in || (node ? node.parent : self);
   function drawMarks() {
-    const list = chats().flatMap((c) => c.passages.map((passage) => ({ id: c.id, n: c.n, subject: c.subject, question: c.question, done: c.understood, passage, home: homeOf(passage, c) })));
+    const list = chats().flatMap((c) => c.passages.map((passage) => ({ id: c.id, n: c.n, name: RH.chatName(c), question: c.question, done: c.understood, passage, home: homeOf(passage, c) })));
     const give = (m, id) => m.set({ tray: tray.filter((p) => homeOf(p) === id), sources: list.filter((s) => s.home === id), active: panel.isOpen() && view === 'chat' ? panes : [], states: busy });
     give(marks, self);
     for (const f of frames.values()) {
@@ -672,7 +675,15 @@
       chrome.storage.local.set({ keys });
       draw();
     },
-    area: () => panel.area(),
+    panelRect: () => (panel.isOpen() ? panel.rect() : null),
+    anchor: (what, id) => panel.anchor(what, id),
+    others: () => openChats().length > 0,
+    // few: a new user's view. Everything else stays in the menus and on the hotkeys.
+    setFew(on) {
+      few = on;
+      chrome.storage.local.set({ buttons: on ? 'few' : 'all' });
+      draw();
+    },
     about: () => panel.about(),
     // The layout changed, or changes for `ms`: what stands on the page goes along.
     moved(ms) {
@@ -765,12 +776,9 @@
     showKeys: () => cards.showKeys(),
     project: () => project,
     projectHere,
-    showProject: () => cards.showProject(),
-    // For one that was sent: this one, the one in use, or any of this chat.
+    showProject: (from) => cards.showProject(from),
     showGroup(id) {
-      const sent = (x) => x && tree.nodes[x]?.parent && tree.nodes[x].url;
-      const at = [id, active, ...chats().map((c) => c.id)].find(sent);
-      cards.showGroup(at && { title: tree.nodes[at].title || nameOf(at), name: listName(at), main: mainName(at) });
+      cards.showGroup({ id, title: tree.nodes[id].title || nameOf(id), name: listName(id), main: mainName(id) });
     },
     useProject,
     turnProject: (on) => useProject(project.id, project.name, on),
@@ -790,7 +798,7 @@
       const r = there && there.selectionRect();
       if (!r) return null;
       const o = at ? frames.get(at).el.getBoundingClientRect() : { left: 0, top: 0 };
-      return { left: r.left + o.left, right: r.right + o.left, top: r.top + o.top, bottom: r.bottom + o.top };
+      return { left: r.left + o.left, right: r.right + o.left, top: r.top + o.top, bottom: r.bottom + o.top, inPage: true };
     },
     pick(at) {
       const there = act.pageOf(at);
@@ -813,6 +821,14 @@
       setTray(tray.filter((_, j) => j !== i));
       if (tray.length) act.showTray();
       else cards.close();
+    },
+    // One that was clicked in the text. Not while a question about it is being written.
+    unpick(passage) {
+      if (cards.name() === 'ask') return;
+      const i = tray.findIndex((p) => p === passage || RH.sameAnchor(p.anchor, passage.anchor));
+      if (i < 0) return;
+      if (cards.name() === 'tray') return act.dropPassage(i);
+      setTray(tray.filter((_, j) => j !== i));
     },
     clearTray() {
       setTray([]);
@@ -839,10 +855,11 @@
     // --- a new side chat ---
     ask(at = act.focused()) {
       const spot = act.spotOf(at);
+      const none = !tray.length;
       const passages = act.gather(at);
       if (!passages.length) return say('Select some text first, then press ' + (keys.ask || 'Ask'));
       const first = passages[0];
-      const subject = first.path[first.path.length - 1] || first.text.replace(/[#>*`]/g, '').trim().split(/\s+/).slice(0, 5).join(' ');
+      const subject = first.path[first.path.length - 1] || ''; // without a heading: Claude's own name for it, once it has one
       const homes = [...new Set(passages.map((p) => homeOf(p)))];
       const there = homes.length === 1 && act.pageOf(homes[0] === self ? null : homes[0]);
       const so = there && there.chatSoFar(); // the whole chat, when all of it is about one chat
@@ -854,7 +871,10 @@
       const { modes, first: pick } = RH.choices(sizes);
       const cut = !!whole && so.size > RH.SEED_MOST;
       asking = { passages, there };
-      cards.showAsk({ spot, passages, subject, sizes, modes, first: pick, guess: !!so && !so.all, cut });
+      cards.showAsk({ spot, passages, subject, sizes, modes, first: pick, guess: !!so && !so.all, cut, few,
+        // A new user did not pick anything: nothing stays picked. When it was sent, the picks are gone anyway.
+        cancelled: () => few && none && setTray([]),
+      });
     },
     cut: (so, passages) => RH.cutChat(so, passages.map((p) => p.answer)),
     // Outlines on the page what a choice of context takes along.
@@ -891,6 +911,7 @@
     // --- context for a side chat that is already there ---
     // Everything here only fills a message box.
     into(at = act.focused()) {
+      const spot = act.spotOf(at);
       const passages = act.gather(at);
       if (!passages.length) return say('Select some text first, then press ' + (keys.into || 'Add'));
       const from = at || self;
@@ -898,7 +919,7 @@
       if (!list.length) return say('No side chat to add to yet: press ' + (keys.ask || 'Ask') + ' to open one');
       if (list.length === 1) return deliver(list[0].id, passages);
       cards.showPicker({
-        title: 'Add ' + RH.many(passages.length, 'passage') + ' to', hint: 'A number or Enter picks one', rows: list, first: at ? null : lastOpen(),
+        title: 'Add ' + RH.many(passages.length, 'passage') + ' to', hint: 'A number or Enter picks one', rows: list, first: at ? null : lastOpen(), by: () => spot || panel.anchor('into'),
         done: (id) => (cards.close(true), deliver(id, passages)),
       });
     },
@@ -907,7 +928,7 @@
       const list = family().filter((c) => c.id !== to);
       if (!to || !list.length) return say('Linking needs two side chats, e.g. Algebra and Geometry');
       cards.showPicker({
-        title: 'Link into \u201c' + nameOf(to) + '\u201d', hint: 'A number or Enter picks one', rows: list, first: null,
+        title: 'Link into \u201c' + nameOf(to) + '\u201d', hint: 'A number or Enter picks one', rows: list, first: null, by: () => panel.anchor('more', to),
         what: [['passages', 'Its question and passages'], ['answer', 'Its latest answer']],
         done: (id, what) => (cards.close(true), bringIn(to, id, what)),
       });
@@ -918,7 +939,7 @@
       const got = act.pageOf(at || null)?.selected() || { error: 1 };
       if (got.error) return at ? act.use(at) : say('Select what you want to use first, e.g. one sentence of the answer');
       const from = at || self;
-      return once('back ' + from, () => putBack(RH.buildTakeaway(node.subject, got.all), from, aimNow()));
+      return once('back ' + from, () => putBack(RH.buildTakeaway(nameOf(from), got.all), from, aimNow()));
     },
 
     // The button of a side chat. "Use the summary": just that. Else what is selected there goes into the main
@@ -931,7 +952,7 @@
       if (popped.has(id)) {
         const got = await peek(id);
         if (!got) return;
-        if (got.selected) return putBack(RH.buildTakeaway(node.subject, got.selected), id, aim);
+        if (got.selected) return putBack(RH.buildTakeaway(nameOf(id), got.selected), id, aim);
       } else if (act.pageOf(id) && !act.pageOf(id).selected().error) return act.back(id);
       panel.askUse(id);
     }),
@@ -1081,7 +1102,7 @@
       await refresh();
       panel.refocus();
       const more = under.length - 1;
-      cards.undo('Removed \u201c' + (node.subject || 'Untitled') + '\u201d' + (more ? ' and ' + more + ' under it' : ''), async () => {
+      cards.undo('Removed \u201c' + RH.chatName(node) + '\u201d' + (more ? ' and ' + more + ' under it' : ''), async () => {
         if (!(await ask('restore', { nodes: out.removed, self: was.self }))) return;
         await refresh();
         if (gone === 'new') busy.set(id, 'new');
@@ -1185,7 +1206,8 @@
     }
   }
   async function bringIn(to, id, what) {
-    const { subject, question, passages } = tree.nodes[id];
+    const { question, passages } = tree.nodes[id];
+    const subject = nameOf(id);
     const aim = aimNow();
     let answer = null;
     if (what === 'answer') {
@@ -1246,14 +1268,14 @@
     return false;
   }
   // fell: the project it should have started in.
-  const filled = (how, seed, subject, id, fell) => {
+  const filled = (how, seed, id, fell) => {
     const part = partly && partly.id === id ? ' with ' + RH.many(partly.n, 'message') + ' of the chat, not all of it' : '';
     if (part) partly = null;
     if (fell && (how === 'filled' || how === 'after-draft')) {
-      say(cap(RH.projectLabel(fell)) + ' could not be opened, so \u201c' + (subject || 'Untitled') + '\u201d is a normal chat' + part + ': check it, then press Send', { ms: 12000, buttons: [['Check the project', () => cards.showProject()]] });
+      say(cap(RH.projectLabel(fell)) + ' could not be opened, so \u201c' + nameOf(id) + '\u201d is a normal chat' + part + ': check it, then press Send', { ms: 12000, buttons: [['Check the project', () => cards.showProject('more')]] });
       return true;
     }
-    return tellFilled(how, seed, 'Question about ' + (subject || 'the passage') + ' added' + part);
+    return tellFilled(how, seed, (tree.nodes[id]?.subject ? 'Question about ' + tree.nodes[id].subject : 'Your question') + ' added' + part);
   };
 
   // --- the project new side chats start in ------------------------------------------------------
@@ -1283,7 +1305,7 @@
   let offering = false; // the offer is on show
   async function offerProject() {
     const here = projectHere();
-    if (!here || self) return;
+    if (!here || self || few) return;
     if (project && project.id === here.id) return nameProject(here.id, page);
     if ((project && project.on) || projectTip === 'no') return;
     await page.waitFor(() => page.messageBox() || !projectHere(), 6000); // its title is there by then
@@ -1300,9 +1322,20 @@
   // The person moves or renames them there; we fill in the name.
   const mainName = (id) => {
     const top = RH.rootOf(tree, id);
-    return (top === self && RH.projectName(page.rawTitle(), RH.TITLE_SUFFIX)) || tree.nodes[top]?.subject || '';
+    return (top === self && RH.projectName(page.rawTitle(), RH.TITLE_SUFFIX)) || (tree.nodes[top] ? nameOf(top) : '');
   };
   const listName = (id) => RH.listName(mainName(id), nameOf(id));
+  // What stands under a side chat in the list, see tagList in page.js.
+  let lines = { tree: null, main: '', of: new Map() };
+  function lineFor(chat) {
+    const main = page.rawTitle();
+    if (lines.tree !== tree || lines.main !== main) {
+      const of = new Map();
+      for (const n of Object.values(tree.nodes)) if (n.parent && n.url) of.set(RH.chatId(RH.chatKey(n.url, RH.CHAT_PATH)), RH.ofMain(mainName(n.id)));
+      lines = { tree, main, of };
+    }
+    return lines.of.get(chat) || null;
+  }
   // The better name for the chat that is called `name` in the list, or null. Several with one name: the one
   // whose link is next to the field.
   function betterName(name, field) {
@@ -1320,23 +1353,16 @@
   function noteTitle(id, there) {
     const node = tree.nodes[id];
     const title = there.rawTitle().replace(RH.TITLE_SUFFIX, '').trim();
-    if (!node || !node.parent || !node.url || !RH.projectName(title) || node.title === title) return;
+    if (!node || !node.url || !RH.projectName(title) || node.title === title) return;
     tree = RH.editNode(tree, id, { title });
     ask('note', { id, title });
   }
-  // Once, after the first side chat was sent.
-  function tipGroup() {
-    if (groupTip) return;
-    groupTip = true;
-    chrome.storage.local.set({ groupTip });
-    say('Side chats can stay with their main chat in Claude\u2019s own list too', { ms: 10000, buttons: [['Show me how', () => act.showGroup()]] });
-  }
 
   // --- parts ------------------------------------------------------------------------------------
-  const marks = RH.makeMarks(shadow, (id, from) => act.toggleChat(id, from));
+  const marks = RH.makeMarks(shadow, (id, from) => act.toggleChat(id, from), (passage) => act.unpick(passage));
   const panel = RH.makePanel(shadow, panelAct);
   const cards = RH.makeCards(shadow, act);
-  const pill = RH.makePill(shadow, () => chrome.runtime?.id && !cards.name() && { keys, more: openChats().length > 0, back: !!(self && tree.nodes[self]?.parent) }, (what) => act[what](null));
+  const pill = RH.makePill(shadow, () => chrome.runtime?.id && !cards.name() && { keys, few, more: openChats().length > 0, back: !!(self && tree.nodes[self]?.parent) }, (what) => act[what](null));
 
   // --- arriving at a chat -----------------------------------------------------------------------
   let path = null;
@@ -1373,10 +1399,11 @@
     if (out.self !== oldSelf && view === 'chat' && panel.isOpen() && !(back && back.open)) shut(true);
     take(out, back && back.open);
     landed = here;
+    landedAt = Date.now();
     if (back && back.open) restore(back.panes || [back.id], back.id);
 
     if (out.fill) {
-      const { seed, subject, plain } = out.fill;
+      const { seed, plain } = out.fill;
       const id = self;
       const on = project && project.on;
       // Where a new chat starts. Elsewhere, e.g. at /recents, the question has no business.
@@ -1392,7 +1419,7 @@
       }
       if (first || starts()) {
         page.fill(seed, { once: true, stale: RH.strays(tree, id), meant: () => self === id && !chatKey() && here === location.pathname })
-          .then((how) => how !== 'moved' && filled(how, seed, subject, id, plain && on && project));
+          .then((how) => how !== 'moved' && filled(how, seed, id, plain && on && project));
       }
     }
     else if (!key && !self) sweep().then(offerProject); // one message at a time
@@ -1496,7 +1523,10 @@
     if (area !== 'local') return;
     if (changes.keys) keys = RH.mergeKeys(changes.keys.newValue);
     if (changes.projectTip) projectTip = changes.projectTip.newValue;
-    if (changes.groupTip) groupTip = changes.groupTip.newValue;
+    if (changes.buttons) {
+      few = changes.buttons.newValue === 'few';
+      draw();
+    }
     if (changes.project) {
       project = changes.project.newValue || null;
       draw();
@@ -1520,8 +1550,9 @@
       if (!host.isConnected) document.documentElement.append(host);
       host.classList.toggle('dark', page.isDark());
       if (location.pathname !== path) arrive();
-      else if (self && landed === path && key) noteTitle(self, page); // a side chat in a window of its own
+      else if (self && landed === path && key && Date.now() - landedAt > 1500) noteTitle(self, page); // its title may come a moment after it
       marks.refresh();
+      page.tagList(lineFor);
       panel.check();
       if (panel.isOpen() && view === 'chat') panes.forEach((id) => showPlace(id));
       cards.place();
@@ -1532,8 +1563,13 @@
   const watcher = new MutationObserver(changed);
 
   async function start() {
-    const got = await chrome.storage.local.get(['keys', 'boxWidth', 'boxSizes', 'stacked', 'project', 'projectTip', 'groupTip']);
-    groupTip = !!got.groupTip;
+    const got = await chrome.storage.local.get(['keys', 'boxWidth', 'boxSizes', 'stacked', 'project', 'projectTip', 'buttons', 'tree']);
+    // Whoever had side chats before this choice existed keeps every button. A new user starts with few.
+    if (!got.buttons) {
+      got.buttons = Object.values(got.tree?.nodes || {}).some((n) => n.parent) ? 'all' : 'few';
+      chrome.storage.local.set({ buttons: got.buttons });
+    }
+    few = got.buttons === 'few';
     project = got.project || null;
     projectTip = got.projectTip || false;
     keys = RH.mergeKeys(got.keys);

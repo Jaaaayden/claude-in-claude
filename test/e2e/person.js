@@ -135,6 +135,11 @@ async function seeMarks(page, want) {
   assert.deepEqual(now, want);
 }
 const toast = (page, text) => ui(page, `.toast:has-text("${text}")`).waitFor({ timeout: 30000 });
+// An item of the Options menu in the list.
+async function option(page, what) {
+  await ui(page, '.list [data-do=options]').click();
+  await ui(page, `.menu:last-child [data-do=${what}]`).click();
+}
 const rect = (loc) => loc.evaluate((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; });
 
-module.exports = { makePerson, GUIDE, TRIP, OUT, shot, ui, box, boxText, waitBox, count, select, scrollTo, painted, side, pane, panes, press, asks, tabs, rows, marks, seeMarks, toast, rect };
+module.exports = { makePerson, GUIDE, TRIP, OUT, shot, ui, box, boxText, waitBox, count, select, scrollTo, painted, side, pane, panes, press, asks, tabs, rows, marks, seeMarks, toast, rect, option };

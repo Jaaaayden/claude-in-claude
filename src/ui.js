@@ -34,31 +34,33 @@
     let card = null; // { name, key(e) }
     let before = null; // gives the focus back to what had it before the card opened
 
-    // The question card stands by the text it is about. The rest goes over the top of the panel when it is
-    // open, else clear of the page's message box.
-    let spot = null;
+    // A card stands at what it belongs to: the question at its text, the rest at the button they came from. With
+    // the panel closed they are at the top, where the chip for picked passages is, clear of the message box.
     function place() {
       placeCard();
       placeNotes();
     }
+    let by = null; // gives the rect of that, null when it is out of sight
+    const WIDE = 360;
     function placeCard() {
-      if (spot && (card ? card.name === 'ask' : !cardSlot.hidden)) {
-        const width = Math.min(360, innerWidth - 24);
-        const height = cardSlot.offsetHeight;
-        const left = Math.max(12, Math.min(innerWidth - width - 12, spot.left));
-        const below = spot.bottom + 10;
-        const top = below + height < innerHeight - 12 ? below : spot.top - 10 - height > 12 ? spot.top - 10 - height : Math.max(12, innerHeight - height - 12);
-        Object.assign(dock.style, { top: top + 'px', right: innerWidth - left - width + 'px', width: width + 'px', maxHeight: innerHeight - top - 12 + 'px' });
+      const at = !cardSlot.hidden && by && by();
+      const whole = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      if (at) {
+        const area = RH.inside((at.inPage ? null : act.panelRect()) || whole, 10);
+        dock.style.width = Math.min(WIDE, area.right - area.left) + 'px'; // its height depends on that
+        const size = { width: WIDE, height: cardSlot.offsetHeight + [...cardSlot.querySelectorAll('.body')].reduce((n, b) => n + b.scrollHeight - b.clientHeight, 0) };
+        const to = RH.placeBy(at, size, area, 6, !!at.inPage);
+        Object.assign(dock.style, { left: to.left + 'px', right: 'auto', top: to.top + 'px', width: to.width + 'px', maxHeight: to.height + 'px' });
+        cardSlot.style.transformOrigin = to.origin;
         return;
       }
-      const area = act.area() || { right: 12, width: 340, ...RH.freeArea({ width: innerWidth, height: innerHeight }, RH.page.boxArea(), 340) };
-      dock.style.top = area.top + 'px';
-      dock.style.right = area.right + 'px';
-      dock.style.width = `min(${area.width}px, calc(100vw - 24px))`;
-      dock.style.maxHeight = Math.max(120, area.bottom - area.top) + 'px';
+      const area = RH.freeArea({ width: innerWidth, height: innerHeight }, RH.page.boxArea(), WIDE);
+      Object.assign(dock.style, { left: 'auto', right: '12px', top: area.top + 'px', width: `min(${WIDE}px, calc(100vw - 24px))`, maxHeight: Math.max(120, area.bottom - area.top) + 'px' });
+      cardSlot.style.transformOrigin = '100% 0';
     }
 
-    function openCard(name, title, body, foot, key) {
+    // from(): the rect it belongs to. inPage: true in that rect when it is text on the page.
+    function openCard(name, title, body, foot, key, from) {
       if (!card) {
         before = act.focusNow();
         // Small windows have no room for both. One that nobody has seen yet, behind a menu, comes after the card.
@@ -66,7 +68,7 @@
         if (!waits) hush();
       }
       if (card && card.gone) card.gone();
-      if (name !== 'ask') spot = null;
+      by = from || null;
       card = { name, key };
       cardSlot.replaceChildren(
         h('div', { class: 'head' }, h('h2', {}, title), h('button', { class: 'icon', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => close() }, '\u00d7')),
@@ -80,6 +82,7 @@
       if (fresh) RH.motion.enter(cardSlot, 'translateY(-8px) scale(.97)', 280);
       showChip();
       place();
+      queueMicrotask(place); // some fill in their rows after this
     }
     // keep: leave the focus alone, because something else takes it next.
     function close(keep) {
@@ -90,7 +93,7 @@
       cardSlot.inert = true;
       RH.motion.leave(cardSlot, 'translateY(-6px) scale(.98)', 150, () => {
         if (card) return;
-        spot = null;
+        by = null;
         cardSlot.hidden = true;
         cardSlot.replaceChildren();
         place();
@@ -244,19 +247,20 @@
       );
       openCard('tray', many(passages.length, 'passage'), h('div', { class: 'body' }, h('ul', { class: 'quotes' }, list)), [
         h('button', { class: 'go', onclick: () => act.ask() }, 'Ask about these'),
-        h('button', { onclick: () => act.into() }, 'Add to a side chat'),
+        act.others() ? h('button', { onclick: () => act.into() }, 'Add to a side chat') : '',
         h('span', { class: 'grow' }),
         h('button', { class: 'plain', onclick: act.clearTray }, 'Clear'),
-      ]);
+      ], null, () => act.anchor('count'));
       cardSlot.querySelector('.go').focus();
     }
 
     // --- the question ---
     // modes: which amounts of context to offer, first: the one that is picked, sizes: { mode: words },
     // guess: the size of the whole chat is one, cut: only its newest part goes along.
-    function showAsk({ spot: at, passages, subject, sizes, modes: offer, first, guess, cut }) {
-      const question = h('textarea', { id: 'q', rows: 2, placeholder: 'e.g. Why does this step work?' });
-      const name = h('input', { id: 's', type: 'text', value: subject, placeholder: 'e.g. Algebra', onfocus: () => name.select() });
+    // few: just the question. The name and what goes along are folded away, and say what they are set to.
+    function showAsk({ spot: at, passages, subject, sizes, modes: offer, first, guess, cut, few, cancelled }) {
+      const question = h('textarea', { id: 'q', rows: 2, ariaLabel: 'Your question', placeholder: 'e.g. Why does this step work?' });
+      const name = h('input', { id: 's', type: 'text', value: subject, placeholder: 'e.g. Algebra. Else Claude\u2019s own name', onfocus: () => name.select() });
       const one = passages.length === 1;
       const labels = {
         passages: 'Just what I selected',
@@ -264,10 +268,11 @@
         answer: new Set(passages.map((p) => p.answer)).size === 1 ? 'This whole reply' : 'These whole replies',
         chat: cut ? 'The chat so far, newest part' : 'The whole chat so far',
       };
+      const preview = (m) => card && card.name === 'ask' && act.preview(m); // a pointer that leaves comes late
       const count = (m) => (m === 'chat' && guess ? 'about ' + (+sizes[m].toPrecision(1)).toLocaleString('en') : sizes[m].toLocaleString('en')) + ' words';
       const modes = offer.map((m) =>
-        h('label', { onpointerenter: () => act.preview(m), onpointerleave: () => act.preview(chosen()) },
-          h('input', { type: 'radio', name: 'mode', value: m, checked: m === first, onchange: () => act.preview(m), onfocus: () => act.preview(m) }), labels[m],
+        h('label', { onpointerenter: () => preview(m), onpointerleave: () => preview(chosen()) },
+          h('input', { type: 'radio', name: 'mode', value: m, checked: m === first, onchange: () => (preview(m), fold()), onfocus: () => preview(m) }), labels[m],
           h('span', { class: 'n' }, count(m)))
       );
       const chosen = () => cardSlot.querySelector('[name=mode]:checked')?.value;
@@ -282,28 +287,30 @@
         busy = go.disabled = false;
         go.textContent = 'Open side chat';
       }
-      openCard('ask', 'Ask about ' + many(passages.length, 'passage'),
-        h('div', { class: 'body' },
-          h('label', { htmlFor: 'q' }, 'Your question'), question,
-          h('label', { htmlFor: 's', class: 'named' }, 'Name of the side chat', h('i', {}, 'from your selection, optional')), name,
-          h('fieldset', { class: 'modes' }, h('legend', {}, 'What Claude gets to read'), modes)),
+      const more = [h('label', { htmlFor: 's', class: 'named' }, 'Name of the side chat', h('i', {}, 'optional')), name,
+        h('fieldset', { class: 'modes' }, h('legend', {}, 'What Claude gets to read'), modes)];
+      const goes = h('span', {});
+      const fold = () => (goes.textContent = labels[chosen()] + ', ' + count(chosen()));
+      const folded = few && h('details', { class: 'fold', ontoggle: () => (preview(folded.open ? chosen() : null), place()) }, h('summary', {}, 'Claude also reads: ', goes), more);
+      openCard('ask', one ? 'Ask on the side' : 'Ask about ' + many(passages.length, 'passage'),
+        h('div', { class: 'body' }, few ? [question, folded] : [h('label', { htmlFor: 'q' }, 'Your question'), question, ...more]),
         [go, h('span', { class: 'hint' }, act.project()?.on ? 'In ' + RH.projectLabel(act.project()) + '. Then press Send there' : 'Then press Send there')],
         (e, at) => {
-          if (e.key !== 'Enter' || e.isComposing || e.shiftKey || at.localName === 'button') return false;
+          if (e.key !== 'Enter' || e.isComposing || e.shiftKey || ['button', 'summary'].includes(at.localName)) return false;
           submit();
           return true;
-        });
-      spot = at;
-      place();
-      card.gone = () => act.preview(null);
-      act.preview(first);
+        }, () => at || act.anchor('ask'));
+      fold();
+      card.gone = () => (act.preview(null), cancelled());
+      if (!few) act.preview(first);
       question.focus();
     }
 
     // --- which side chat? ---
     // rows: [{ id, n, subject, question }]. first: the one Enter takes. what: the options for a link,
     // [[value, label]], or null. done(id, value)
-    function showPicker({ title, hint, rows, first, what, done }) {
+    // by(): what it belongs to.
+    function showPicker({ title, hint, rows, first, what, done, by: from }) {
       let at = Math.max(0, rows.findIndex((r) => r.id === first));
       let value = what && what[0][0];
       const take = (i) => rows[i] && done(rows[i].id, value);
@@ -311,7 +318,7 @@
       const draw = () => {
         list.replaceChildren(...rows.map((r, i) =>
           h('button', { class: 'choice', role: 'option', 'aria-selected': String(i === at), tabIndex: i === at ? 0 : -1, onclick: () => take(i) },
-            h('span', { class: 'num' }, r.n), h('span', { class: 'what' }, h('b', {}, r.subject || 'Untitled'), h('span', {}, r.question || 'Please explain this.')),
+            h('span', { class: 'num' }, r.n), h('span', { class: 'what' }, h('b', {}, RH.chatName(r)), h('span', {}, r.question || 'Please explain this.')),
             i < 9 ? h('kbd', {}, String(i + 1)) : null)));
         list.children[at].focus();
       };
@@ -327,31 +334,29 @@
         else if (e.key === 'Enter' && on.classList.contains('choice')) take(at);
         else return false;
         return true;
-      });
+      }, from);
       draw();
     }
 
     // --- a side chat in Claude's own list ---
-    // chat: { title, name, main }, or nothing when none was sent yet.
+    // chat: { id, title, name, main }
     function showGroup(chat) {
       const copy = (text, what) => {
-        const b = h('button', { 'data-do': 'copy-' + what, onclick: async () => (b.textContent = (await RH.page.copy(text)) ? 'Copied' : 'Could not copy') }, 'Copy');
+        const b = h('button', { 'data-do': 'copy-' + what, 'aria-label': 'Copy \u201c' + text + '\u201d', onclick: async () => (b.textContent = (await RH.page.copy(text)) ? 'Copied' : 'Could not copy') }, 'Copy');
         return b;
       };
-      const step = (n, ...kids) => h('li', {}, h('span', { class: 'num' }, String(n)), h('div', {}, kids));
-      const row = (text, what) => h('div', { class: 'paste' }, h('b', { class: 'grow' }, text), copy(text, what));
-      openCard('group', 'Keep it with its main chat', h('div', { class: 'body' }, chat
-        ? h('ol', { class: 'steps' },
-          step(1, 'In Claude\u2019s list, click the dots next to \u201c', chat.title, '\u201d.'),
-          step(2, h('b', {}, 'Move to section'), ', to one named after the main chat:', row(chat.main || 'Side chats', 'main')),
-          step('or', 'No sections there? ', h('b', {}, 'Rename'), ' it. This name goes in by itself:', row(chat.name, 'name')))
-        : h('p', {}, 'Send a side chat first. Then this shows how to put it in a section of Claude\u2019s list, or gives it a name such as \u201cSubchat of Algebra: Roots\u201d.')),
-      [h('button', { class: 'go', onclick: () => close() }, 'Done'), h('button', { 'data-do': 'use-project', onclick: () => act.showProject() }, 'Use a classic project')]);
-      cardSlot.querySelector('.go').focus();
+      const way = (label, note, text, what) => h('li', {}, h('div', {}, h('b', {}, label), note, h('div', { class: 'paste' }, h('q', { class: 'grow' }, text), copy(text, what))));
+      openCard('group', 'Its name in Claude\u2019s list', h('div', { class: 'body' },
+        h('p', {}, 'Click the dots next to \u201c', chat.title, '\u201d there, then:'),
+        h('ul', { class: 'steps' },
+          way('Rename', ': this fills itself in', chat.name, 'name'),
+          way('Move to section', ', if you have it, e.g.', chat.main || 'Side chats', 'main'))), null, null, () => act.anchor('more', chat.id));
+      cardSlot.querySelector('[data-do=copy-name]').focus();
     }
 
     // --- the project for new side chats ---
-    function showProject() {
+    // from: the button it was opened with, see anchor() in panel.js.
+    function showProject(from) {
       const now = act.project();
       const here = act.projectHere();
       const on = now && now.on;
@@ -383,7 +388,7 @@
         if (e.key !== 'Enter' || at !== link) return false;
         paste();
         return true;
-      });
+      }, () => act.anchor(from));
       (other || link).focus();
     }
 
@@ -418,7 +423,7 @@
         }
         draw();
         return true;
-      });
+      }, () => act.anchor('options'));
       draw();
       grid.querySelector('button').focus();
     }
@@ -438,7 +443,7 @@
         h('p', { class: 'hint' }, 'Open a chat with an answer first. "No match" means a line to fix in src/selectors.js.'), list), [
         h('button', { class: 'go', onclick: async () => toast((await RH.page.copy(report())) ? 'Report copied' : 'Could not copy', { ms: 3000 }) }, 'Copy report'),
         h('button', { onclick: showCheck }, 'Check again'),
-      ]);
+      ], null, () => act.anchor('options'));
       cardSlot.querySelector('.go').focus();
     }
 

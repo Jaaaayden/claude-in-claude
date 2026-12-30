@@ -1,7 +1,7 @@
 // A side chat in Claude's own list: the person opens Rename, and the name goes in by itself.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { makePerson, GUIDE, shot, ui, select, scrollTo, asks, press, toast } = require('./person.js');
+const { makePerson, GUIDE, shot, ui, select, scrollTo, asks, press } = require('./person.js');
 
 let me;
 let main;
@@ -42,19 +42,52 @@ const field = async (where) => {
   return where.evaluate(() => { const el = document.querySelector('#test-row').lastChild; return el.value ?? el.textContent; });
 };
 
-test('after the first side chat was sent, the way is shown once', async () => {
+// A row as in the page's own list.
+const listed = (where, items) => where.evaluate((items) => {
+  document.querySelector('#test-list')?.remove();
+  const box = document.createElement('div');
+  box.id = 'test-list';
+  for (const [href, title, how] of items) {
+    const a = Object.assign(document.createElement('a'), { href });
+    a.style.cssText = 'display:flex;align-items:center;width:200px;font:14px/20px system-ui;' + (how === 'low' ? 'height:22px;overflow:hidden' : 'min-height:32px');
+    const name = Object.assign(document.createElement('span'), { textContent: title });
+    name.style.cssText = 'min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
+    a.append(name);
+    box.append(a);
+  }
+  document.querySelector('nav').append(box);
+}, items);
+const line = (where, i) => where.evaluate((i) => {
+  const name = document.querySelectorAll('#test-list a span')[i];
+  const css = (when) => getComputedStyle(name, when).content;
+  return { text: name.textContent, below: css('::after'), before: css('::before'), high: name.getBoundingClientRect().height };
+}, i);
+
+test('in Claude\u2019s own list a side chat says whose it is, and nothing else there changes', async () => {
   await sent('A quadratic has the form', 'Why that form?', 'Form');
-  await toast(main, 'Side chats can stay with their main chat');
-  await ui(main, '.toast button:has-text("Show me how")').click();
-  await ui(main, '.card').waitFor();
-  await main.waitForTimeout(500);
-  await shot(main, '96-group-card');
-  const text = await ui(main, '.card').innerText();
-  assert.match(text, /Move to section[\s\S]*Math study guide[\s\S]*Rename[\s\S]*Subchat of Math study guide: Form/);
-  await main.keyboard.press('Escape');
+  await main.waitForTimeout(800);
+  assert.equal(await ui(main, '.toast').isVisible(), false, 'no tip');
   await sent('The discriminant', 'What does it tell?', 'Discriminant');
-  await main.waitForTimeout(1500);
-  assert.equal(await ui(main, '.toast:has-text("Side chats can stay")').isVisible(), false);
+  const at = new URL((await node('Form')).url).pathname;
+  const trip = '/chat/cccc3333-trip-plan';
+  await listed(main, [[at, 'Popularity of AI harness repos'], [trip, 'Trip plan'], [at, 'In a low row', 'low'], [at, 'Subchat of Math: renamed']]);
+  await main.waitForTimeout(600);
+  await shot(main, '97-in-claudes-list');
+  const of = '"Subchat of Math study guide"';
+  const one = await line(main, 0);
+  assert.deepEqual([one.text, one.below, one.high > 28], ['Popularity of AI harness repos', of, true]);
+  assert.deepEqual((({ below, before }) => [below, before])(await line(main, 1)), ['none', 'none']);
+  assert.deepEqual((({ below, before }) => [below, before.startsWith('"Subchat ')])(await line(main, 2)), ['none', true], 'no room for a second line');
+  assert.deepEqual((({ below, before }) => [below, before])(await line(main, 3)), ['none', 'none'], 'it says so itself');
+  // The page draws its list again, and shows another chat in the same place.
+  await listed(main, [[trip, 'Trip plan'], [at, 'Popularity of AI harness repos']]);
+  await main.waitForTimeout(600);
+  assert.equal((await line(main, 0)).below, 'none');
+  assert.equal((await line(main, 1)).below, of);
+  await main.evaluate((trip) => (document.querySelectorAll('#test-list a')[1].href = trip, document.querySelector('#test-list').append('.')), trip);
+  await main.waitForTimeout(600);
+  assert.equal((await line(main, 1)).below, 'none');
+  await main.evaluate(() => document.querySelector('#test-list').remove());
 });
 
 test('Rename in the list: the better name goes in, however the field is made, and can be undone', async () => {
