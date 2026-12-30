@@ -167,12 +167,12 @@ const ops = {
     else if (!m.framed) bind(s, null, sender.tab);
   },
 
-  // Small facts: { model } | { seed } | { understood } | { plain } | { sum }, null to drop one
+  // Small facts: { model } | { seed } | { understood } | { plain } | { sum } | { title }, null to drop one
   async note(s, m) {
     const node = s.tree.nodes[m.id];
     if (!node) return;
     if (m.model) s.tree = RH.editNode(s.tree, m.id, { usage: RH.withModel(node.usage || RH.newUsage({ at: node.at, mode: node.mode }), m.model) });
-    for (const f of ['seed', 'understood', 'plain', 'sum', 'project']) if (f in m) s.tree = RH.editNode(s.tree, m.id, { [f]: m[f] === null ? undefined : m[f] });
+    for (const f of ['seed', 'understood', 'plain', 'sum', 'title']) if (f in m) s.tree = RH.editNode(s.tree, m.id, { [f]: m[f] === null ? undefined : m[f] });
   },
 
   // Passages or a link went into a side chat's message box. text: what was put there.
@@ -193,10 +193,8 @@ const ops = {
     const node = s.tree.nodes[m.id];
     if (!node.url && !node.seed) throw new Error('That chat was never saved, so it cannot be opened again');
     s.tree = RH.editNode(s.tree, m.id, { understood: false });
-    const { project, projectEach } = await chrome.storage.local.get(['project', 'projectEach']);
-    // A new project is made in the panel only: a window without one starts as a normal chat.
-    const home = RH.homeOf(s.tree.nodes[RH.rootOf(s.tree, m.id)], project, projectEach === true);
-    bind(s, m.id, await newWindow(s, node.url || RH.startUrl(home === 'new' ? null : home && { ...home, on: true }, node, RH.NEW_CHAT_URL), sender.tab, m.screen), true);
+    const { project } = await chrome.storage.local.get('project');
+    bind(s, m.id, await newWindow(s, node.url || RH.startUrl(project, node, RH.NEW_CHAT_URL), sender.tab, m.screen), true);
   },
 
   // Back into the panel: close its window.

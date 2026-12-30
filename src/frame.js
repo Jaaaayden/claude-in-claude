@@ -33,6 +33,7 @@
   });
 
   RH.makePill(shadow, () => hub() && { keys: hub().keys(), more: hub().more() }, (what) => hub() && hub().pill(el, what));
+  page.onRename((name, el) => hub() && hub().listName(name, el));
   const meter = RH.makeMeter(async (m) => hub() && hub().measure(m));
 
   RH.side = {

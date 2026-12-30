@@ -13,7 +13,7 @@ before(async () => {
   me.site.projects[ID] = { name: 'Side chats' };
   main = await me.start();
   await me.resize(1536, 860);
-  await me.set({ projectTip: true });
+  await me.set({ projectTip: true, groupTip: true });
   await me.sends(await me.askAbout('Otherwise complete', 'Why add that square?', 'Algebra'));
 });
 after(() => me.end());
@@ -224,6 +224,7 @@ test('data as 0.4.0 stored it: everything is there, opens, and can be used', asy
     for (const [id, was] of Object.entries(old.storage.tree.nodes)) {
       const { usage, ...rest } = was;
       const { usage: now, ...left } = tree.nodes[id];
+      delete left.title; // new: what claude.ai calls it, noted once it was opened
       assert.deepEqual(left, rest, id);
     }
     him.sentNothingElse();

@@ -8,13 +8,13 @@ const two = { text: 'Draw.', path: ['Geometry'], section: '## Geometry\n\nDraw.'
 test('one passage, on its own', () => {
   assert.equal(
     buildSeed({ subject: 'Algebra', question: ' Why? ', passages: [one], mode: 'passages', from: 'Guide' }),
-    'Why?\n\nFrom my chat "Guide", under "Algebra > Roots":\n\n> Factor it.\n>\n> $x^2$'
+    'Why?\n\nSubchat of "Guide", under "Algebra > Roots":\n\n> Factor it.\n>\n> $x^2$'
   );
   assert.match(buildSeed({ subject: 'My own name', question: 'Why?', passages: [one], mode: 'passages', from: 'Guide' }), /^My own name: Why\?/);
   // A heading that was selected itself, seen by Jayden on 2026-12-29.
   assert.equal(
     buildSeed({ subject: 'Where Rankin\u2019s bound could go', question: 'summarize', passages: [{ text: '## Where Rankin\u2019s bound could go', path: ['Where Rankin\u2019s bound could go'] }], mode: 'passages', from: 'Partial results' }),
-    'summarize\n\nFrom my chat "Partial results":\n\n> ## Where Rankin\u2019s bound could go'
+    'summarize\n\nSubchat of "Partial results":\n\n> ## Where Rankin\u2019s bound could go'
   );
 });
 

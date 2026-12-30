@@ -112,9 +112,9 @@ test('the menu is short, in groups, and says what each thing does', async () => 
   await openMenu();
   await settle(300);
   const items = await ui(main, '.menu:last-child button span').allInnerTexts();
-  assert.deepEqual(items, ['Mark as done', 'Add from another side chat', 'Show only this one', 'Open in its own window', 'Remove from the list']);
+  assert.deepEqual(items, ['Mark as done', 'Add from another side chat', 'Show only this one', 'Keep it with its main chat', 'Open in its own window', 'Remove from the list']);
   assert.equal(await ui(main, '.menu:last-child hr').count(), 2);
-  for (let i = 0; i < 3; i++) await main.keyboard.press('ArrowDown'); // over the lines between the groups
+  for (let i = 0; i < 4; i++) await main.keyboard.press('ArrowDown'); // over the lines between the groups
   assert.equal(await main.evaluate(() => document.querySelector('rabbit-hole-panel').shadowRoot.activeElement.dataset.do), 'pop');
   await main.keyboard.press('Escape');
 });

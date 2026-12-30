@@ -38,25 +38,28 @@ const presetPlain = async (text, subject, question) => {
   await toast(main, 'could not be opened, so \u201c' + subject + '\u201d is a normal chat');
   return side(main, question);
 };
-async function openCard() {
+// group: stay on the first card, the one about Claude's list, which is there while no project is used.
+async function openCard(group) {
   if (!(await ui(main, '.list').isVisible())) await main.keyboard.press('Alt+m');
   await ui(main, '.list [data-do=project]').click();
   await ui(main, '.card').waitFor();
   await settle(350);
+  if (group || !(await ui(main, '.card [data-do=use-project]').isVisible())) return;
+  await ui(main, '.card [data-do=use-project]').click();
+  await settle(350);
 }
 
 let early;
-test('without a project a side chat starts as before, and the project is offered once', async () => {
+test('without a project a side chat starts as before, and the card tells how to use one', async () => {
   early = await preset('A quadratic has the form', 'Early');
   await me.sends(early);
   assert.deepEqual(opened(), ['GET /new']);
-  await toast(main, 'Side chats can stay together in one Claude project');
-  await shot(main, '60-tip');
-  await ui(main, '.toast button:has-text("Show me how")').click();
-  await ui(main, '.card').waitFor();
+  await openCard(true);
+  assert.match(await ui(main, '.card').innerText(), /Keep it with its main chat/);
+  await ui(main, '.card [data-do=use-project]').click();
   await settle(350);
   await shot(main, '61-how-to');
-  assert.match(await ui(main, '.card').innerText(), /your projects and make a new one with \u201cProject coordinator\u201d off, e\.g\. \u201cSide chats\u201d/);
+  assert.match(await ui(main, '.card').innerText(), /A classic project, one without a coordinator/);
   assert.equal(await ui(main, '.card a').getAttribute('href'), 'https://claude.ai/projects');
   // Only links of claude.ai projects.
   for (const bad of ['https://claude.ai.evil.example/project/' + ID, GUIDE, 'Side chats']) {
@@ -67,8 +70,6 @@ test('without a project a side chat starts as before, and the project is offered
   assert.ok(!(await stored()), 'nothing chosen yet');
   await main.keyboard.press('Escape');
   await me.sends(await preset('The discriminant', 'Second'));
-  await settle(1500);
-  assert.equal(await ui(main, '.toast:has-text("one Claude project")').isVisible(), false, 'not a second time');
 });
 
 test('"Use this project" on its page: new side chats start there, filled and not sent', async () => {
@@ -220,6 +221,7 @@ test('waved away once, the offer does not come back by itself, but the card stil
   assert.equal(await ui(page, '.toast').isVisible(), false);
   await page.keyboard.press('Alt+m');
   await ui(page, '.list [data-do=project]').click();
+  await ui(page, '.card [data-do=use-project]').click();
   await ui(page, '.card .go:has-text("Use this project")').click();
   assert.equal((await stored()).id, ID);
   await page.close();

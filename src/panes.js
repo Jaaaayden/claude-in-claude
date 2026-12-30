@@ -8,7 +8,7 @@
 
   // act: what a pane can ask for. icon(name), stage: where they go. busyWith(on): a drag is going on.
   RH.makePanes = function (stage, act, icon, busyWith) {
-    const all = new Map(); // id -> { el, head, tip, body, notice, frame, said }
+    const all = new Map(); // id -> { el, head, body, notice, frame, said }
     let shown = [];
     let cols = 1;
     // Sizes belong to an arrangement, e.g. '2:3' for three in two columns, so they fit any conversation.
@@ -27,9 +27,8 @@
       const head = h('div', { class: 'head2', ondblclick: (e) => !e.target.closest('button') && act.only(id), onpointerdown: (e) => !e.target.closest('button') && act.focusChat(id) });
       const notice = h('div', { class: 'notice', hidden: true });
       const body = h('div', { class: 'pbody' }, notice);
-      const tip = h('div', { class: 'makes', role: 'status', hidden: true });
-      const el = h('section', { class: 'pane', 'data-id': id }, head, tip, body);
-      p = { id, el, head, tip, body, notice, frame: null, said: null };
+      const el = h('section', { class: 'pane', 'data-id': id }, head, body);
+      p = { id, el, head, body, notice, frame: null, said: null };
       all.set(id, p);
       stage.append(el);
       return p;
@@ -229,14 +228,6 @@
       p.notice.hidden = false;
     }
 
-    // Above the frame, which stays in use: what to do there. null takes it away.
-    function tip(id, text, buttons = []) {
-      const p = all.get(id);
-      if (!p) return;
-      p.tip.hidden = !text;
-      p.tip.replaceChildren(...(text ? [h('p', {}, text), h('div', { class: 'more' }, buttons.map(([label, go]) => h('button', { onclick: go }, label)))] : []));
-    }
-
     // --- the line above each ---------------------------------------------------------------------
 
     let menu = null; // { id, el, button }
@@ -316,6 +307,7 @@
               [['done', 'Mark as done', '', () => act.understood(id), 'Closes it and ticks it off. You can open it again.']],
               [['link', 'Add from another side chat', s.keys.link, () => act.link(id), 'Its passages or its latest answer, e.g. from Geometry into Algebra'],
                 shown.length > 1 && ['only', 'Show only this one', '', () => act.only(id)],
+                c.url && ['group', 'Keep it with its main chat', '', () => act.showGroup(id), 'In Claude\u2019s own list: a section, or a name such as \u201cSubchat of Algebra: Roots\u201d'],
                 !s.popped.has(id) && ['pop', 'Open in its own window', '', () => act.popOut(id)]],
               [['remove', 'Remove from the list', '', () => act.remove(id), 'The chat itself stays on claude.ai']],
             ]),
@@ -339,7 +331,7 @@
     }
 
     return {
-      show, setSizes: (s) => (sizes = s), addFrame, dropFrame, say, tip, render, key, place, closeMenu, askUse,
+      show, setSizes: (s) => (sizes = s), addFrame, dropFrame, say, render, key, place, closeMenu, askUse,
       rect: (id) => all.get(id)?.el.getBoundingClientRect(),
       menuEl: () => menu && menu.el,
     };

@@ -1,0 +1,109 @@
+// A side chat in Claude's own list: the person opens Rename, and the name goes in by itself.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { makePerson, GUIDE, shot, ui, select, scrollTo, asks, press, toast } = require('./person.js');
+
+let me;
+let main;
+before(async () => {
+  me = await makePerson();
+  main = await me.start();
+  await me.resize(1536, 860);
+});
+after(() => me.end());
+const node = async (name) => Object.values((await me.stored()).tree.nodes).find((n) => n.subject === name);
+async function sent(text, question, subject) {
+  await main.evaluate(() => window.focus());
+  await scrollTo(main, 0);
+  await select(main, text);
+  const chat = await asks(main, main, question, { subject });
+  await me.sends(chat);
+  for (let i = 0; i < 30 && !(await node(subject)).title; i++) await main.waitForTimeout(200);
+  return chat;
+}
+// What Rename does on a page: a field with the old name, focused, in the row of that chat or in a dialog.
+const rename = (where, { title, href, tag = 'input', type = '', late }) => where.evaluate(([title, href, tag, type, late]) => {
+  document.querySelector('#test-row')?.remove();
+  const row = document.createElement('div');
+  row.id = 'test-row';
+  const el = document.createElement(tag);
+  if (type) el.type = type;
+  if (tag === 'div') el.contentEditable = 'true';
+  const put = () => (tag === 'div' ? (el.textContent = title) : (el.value = title));
+  if (href) row.append(Object.assign(document.createElement('a'), { href, textContent: 'chat' }));
+  row.append(el);
+  document.querySelector('nav').append(row);
+  if (!late) put();
+  el.focus();
+  if (late) setTimeout(put, 20);
+}, [title, href, tag, type, late]);
+const field = async (where) => {
+  await where.waitForTimeout(250);
+  return where.evaluate(() => { const el = document.querySelector('#test-row').lastChild; return el.value ?? el.textContent; });
+};
+
+test('after the first side chat was sent, the way is shown once', async () => {
+  await sent('A quadratic has the form', 'Why that form?', 'Form');
+  await toast(main, 'Side chats can stay with their main chat');
+  await ui(main, '.toast button:has-text("Show me how")').click();
+  await ui(main, '.card').waitFor();
+  await main.waitForTimeout(500);
+  await shot(main, '96-group-card');
+  const text = await ui(main, '.card').innerText();
+  assert.match(text, /Move to section[\s\S]*Math study guide[\s\S]*Rename[\s\S]*Subchat of Math study guide: Form/);
+  await main.keyboard.press('Escape');
+  await sent('The discriminant', 'What does it tell?', 'Discriminant');
+  await main.waitForTimeout(1500);
+  assert.equal(await ui(main, '.toast:has-text("Side chats can stay")').isVisible(), false);
+});
+
+test('Rename in the list: the better name goes in, however the field is made, and can be undone', async () => {
+  const { title } = await node('Form');
+  assert.ok(title);
+  for (const how of [{}, { late: true }, { type: 'text' }, { tag: 'textarea' }, { tag: 'div' }]) {
+    await rename(main, { title, ...how });
+    assert.equal(await field(main), 'Subchat of Math study guide: Form', JSON.stringify(how));
+  }
+  await rename(main, { title });
+  await field(main);
+  await main.keyboard.press('Control+z');
+  assert.equal(await field(main), title);
+  await main.keyboard.type('!'); // and it stays as the person wants it
+  await main.evaluate(() => { const el = document.querySelector('#test-row').lastChild; el.blur(); el.focus(); });
+  assert.ok(!(await field(main)).startsWith('Subchat'));
+});
+
+test('other fields and other chats are left alone', async () => {
+  const { title } = await node('Form');
+  for (const [how, want] of [[{ title: 'Trip plan' }, 'Trip plan'], [{ title: 'Math study guide' }, 'Math study guide'], [{ title: '' }, ''], [{ title, type: 'search' }, title]]) {
+    await rename(main, how);
+    assert.equal(await field(main), want, JSON.stringify(how));
+  }
+});
+
+test('two side chats with the same title: the link beside the field tells which, and without one nothing happens', async () => {
+  const form = await node('Form');
+  const other = await node('Discriminant');
+  const worker = me.ctx.serviceWorkers()[0];
+  await worker.evaluate(async ([id, title]) => {
+    const { tree, rev } = await chrome.storage.local.get(['tree', 'rev']);
+    tree.nodes[id].title = title;
+    await chrome.storage.local.set({ tree, rev: (rev || 0) + 1 });
+  }, [other.id, form.title]);
+  const page = await me.openPage(GUIDE); // its side chats are not loaded, so nothing corrects the title
+  await page.waitForTimeout(500);
+  await rename(page, { title: form.title });
+  assert.equal(await field(page), form.title);
+  await rename(page, { title: form.title, href: new URL(other.url).pathname });
+  assert.equal(await field(page), 'Subchat of Math study guide: Discriminant');
+  await page.close();
+});
+
+test('the menu of a side chat shows how, with its own name to copy', async () => {
+  if (!(await ui(main, '.panel').isVisible())) await main.locator('body').press('Alt+x');
+  await press(main, 'group', 'Discriminant');
+  await ui(main, '.card').getByText('Subchat of Math study guide: Discriminant').waitFor();
+  await ui(main, '.card [data-do=copy-name]').click();
+  await ui(main, '.card').getByText('Copied').waitFor();
+  me.sentNothingElse();
+});

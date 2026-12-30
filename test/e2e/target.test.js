@@ -12,7 +12,7 @@ before(async () => {
   me = await makeTester();
   main = await me.start();
   await me.resize(1536, 860);
-  await me.set({ projectTip: true });
+  await me.set({ projectTip: true, groupTip: true });
   chat = await me.askAbout('Otherwise complete', 'Why add that square?', 'Algebra');
   await me.sends(chat);
 });

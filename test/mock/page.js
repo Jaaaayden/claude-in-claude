@@ -178,25 +178,6 @@ addEventListener('keydown', (e) => {
   if (e.key.length === 1 && !e.ctrlKey && !e.altKey && editor && !editor.hasFocus()) editor.focus();
 });
 
-$('#make') && $('#make').addEventListener('click', async () => {
-  const name = $('#pname').value ?? $('#pname').textContent;
-  if (!name) return;
-  const { id } = await (await fetch('/mock/project', { method: 'POST', body: JSON.stringify({ name }) })).json();
-  if (flags.go === 'coordinator') { // a conversation of its own, with a box and a first message
-    $('#project').innerHTML = '<h1></h1><p>Hi, welcome to your new project. What would you like to start with here?</p>';
-    $('#project h1').textContent = name;
-    history.pushState({}, '', '/coordinator/' + id);
-    $('fieldset').hidden = false;
-    return;
-  }
-  if (flags.go === 'load') return location.assign('/project/' + id);
-  flags.project = { id, name };
-  $('#project').innerHTML = '<h1></h1>';
-  $('#project h1').textContent = name;
-  history.pushState({}, '', '/project/' + id);
-  document.title = name + ' - Claude';
-  $('fieldset').hidden = false;
-});
 $('#send') && $('#send').addEventListener('click', send);
 document.querySelectorAll('nav a').forEach((a) => a.addEventListener('click', (e) => {
   e.preventDefault();
@@ -208,8 +189,6 @@ const route = () => (editor && makeBox(), open(idNow()));
 
 // The box appears a little after the page, as on the real site.
 setTimeout(makeBox, (flags.project && flags.project.late) || 200);
-// The address of the new-project page leads to the list of projects.
-if (flags.create && flags.toList) setTimeout(() => history.replaceState({}, '', '/projects'), 100);
 // A deleted project: the page moves on to the list of projects.
 if (flags.project && flags.project.gone) setTimeout(() => history.replaceState({}, '', '/projects'), 300);
 if (flags.wipeBox) setTimeout(makeBox, 900);

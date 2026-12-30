@@ -34,7 +34,7 @@
     const lines = [(named ? subject.trim() + ': ' : '') + q];
     const several = new Set(passages.map((p) => p.chat || from)).size > 1;
     const under = one && path(passages[0]).length ? ', under "' + path(passages[0]).join(' > ') + '"' : '';
-    lines.push((several ? 'From other chats' : from ? 'From my chat "' + from + '"' : 'From another chat') + under + ':');
+    lines.push((several ? 'From other chats' : from ? 'Subchat of "' + from + '"' : 'From another chat') + under + ':');
     passages.forEach((p, i) => {
       const where = one ? '' : [several ? p.chat || from : '', ...path(p)].filter(Boolean).join(' > ');
       const label = [one ? '' : '[' + (i + 1) + ']', where].filter(Boolean).join(' ');
@@ -127,6 +127,10 @@
     return plain(message).includes(plain(SUMMARY_ASK)) || /\bsum\b[^.?!\n]{0,40}\bup\b|\bsummar(y|i[sz]e)\b/i.test(message);
   }
 
+  // What a side chat is called in Claude's own list, so that it is found by its main chat there.
+  const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '\u2026' : s);
+  const listName = (main, subject) => 'Subchat of ' + cut((main || '').trim() || 'a chat', 40) + ': ' + cut((subject || '').trim() || 'Untitled', 50);
+
   const words = (s) => (s.match(/\S+/g) || []).length;
 
   // Is `message` the seed, perhaps edited before it was sent? Compares longer words only, since the
@@ -141,5 +145,5 @@
     return hit / want.size >= 0.3;
   }
 
-  return { SEED_MODES: MODES, SEED_MOST: MOST, cutChat, choices, buildSeed, buildAddition, buildLink, buildTakeaway, SUMMARY_ASK, isSummaryAsk, wordCount: words, looksLikeSeed };
+  return { SEED_MODES: MODES, SEED_MOST: MOST, cutChat, choices, buildSeed, buildAddition, buildLink, buildTakeaway, SUMMARY_ASK, isSummaryAsk, listName, wordCount: words, looksLikeSeed };
 });

@@ -38,22 +38,6 @@ test('a side chat starts in the project only while that is on and was not refuse
   for (const [project, node] of [[undefined, {}], [{ ...p, on: false }, {}], [p, { plain: true }]]) assert.equal(P.startUrl(project, node, 'new'), 'new');
 });
 
-test('where a side chat belongs: the project of its main chat, one still to be made, one for all, or none', () => {
-  const own = { id: ID, name: 'Math' };
-  const shared = { id: 'other-one-123', name: 'Side chats', on: true };
-  assert.equal(P.homeOf({ project: own }, shared, true), own);
-  assert.equal(P.homeOf({}, shared, true), 'new');
-  assert.equal(P.homeOf({ project: { off: true } }, shared, true), null);
-  assert.equal(P.homeOf({ project: own }, shared, false), shared);
-  assert.equal(P.homeOf({ project: own }, { ...shared, on: false }, false), null);
-});
-
-test('a new project is named after the main chat', () => {
-  assert.equal(P.nameFor('Trip plan - Claude', RH.TITLE_SUFFIX, 'Old title'), 'Trip plan');
-  assert.equal(P.nameFor('New chat - Claude', RH.TITLE_SUFFIX, '', 'Lisbon'), 'Lisbon');
-  assert.equal(P.nameFor('', RH.TITLE_SUFFIX, undefined, ''), 'Side chats');
-});
-
 test('a chat is the same one inside and outside its project', () => {
   const tree = { v: 2, next: 2, nodes: { n1: { id: 'n1', parent: null, passages: [], url: 'https://claude.ai/chat/abcdefgh-1234' } } };
   const key = T.chatKey('https://claude.ai/project/' + ID + '/chat/abcdefgh-1234', RH.CHAT_PATH);

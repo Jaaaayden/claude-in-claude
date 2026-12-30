@@ -287,7 +287,7 @@
           h('label', { htmlFor: 'q' }, 'Your question'), question,
           h('label', { htmlFor: 's', class: 'named' }, 'Name of the side chat', h('i', {}, 'from your selection, optional')), name,
           h('fieldset', { class: 'modes' }, h('legend', {}, 'What Claude gets to read'), modes)),
-        [go, h('span', { class: 'hint' }, homeHint(act.home()))],
+        [go, h('span', { class: 'hint' }, act.project()?.on ? 'In ' + RH.projectLabel(act.project()) + '. Then press Send there' : 'Then press Send there')],
         (e, at) => {
           if (e.key !== 'Enter' || e.isComposing || e.shiftKey || at.localName === 'button') return false;
           submit();
@@ -331,26 +331,27 @@
       draw();
     }
 
-    // --- the project for new side chats ---
-    const homeHint = (home) => (home === 'new' ? 'First you make its project' : home ? 'In ' + RH.projectLabel(home) + '. Then press Send there' : 'Then press Send there');
-    // One for each main chat, or see below.
-    function showProject() {
-      if (!act.each()) return showShared();
-      const home = act.home();
-      const name = home && home !== 'new' && RH.projectLabel(home);
-      openCard('project', 'Where new side chats start', h('div', { class: 'body' },
-        name
-          ? [h('p', {}, 'In ', h('b', {}, name), '. ', h('a', { href: RH.projectUrl(home.id), target: '_blank', rel: 'noreferrer' }, 'Open it')),
-            h('p', { class: 'hint' }, 'To put the main chat in it as well: \u201c\u2026\u201d next to its name in Claude, then \u201cAdd to project\u201d.'),
-            h('p', { class: 'hint' }, 'Leave its instructions and files empty: Claude would read them in every side chat.')]
-          : home ? h('p', {}, 'In a project named after the main chat, e.g. \u201cMath study guide\u201d. You turn off \u201cProject coordinator\u201d and press Create, once per chat.')
-          : h('p', {}, 'As normal chats, for this chat only.')),
-      [home !== 'new' && h('button', { 'data-do': 'fresh', class: name ? '' : 'go', onclick: () => (close(), act.ownProject(null)) }, name ? 'Make a new one next time' : 'Make a project next time'),
-        name && h('button', { 'data-do': 'off', onclick: () => (close(), act.ownProject({ off: true })) }, 'Normal chats here'),
-        h('button', { 'data-do': 'shared', onclick: () => (act.setEach(false), showShared()) }, 'One for all chats')]);
-      cardSlot.querySelector('.foot button').focus();
+    // --- a side chat in Claude's own list ---
+    // chat: { title, name, main }, or nothing when none was sent yet.
+    function showGroup(chat) {
+      const copy = (text, what) => {
+        const b = h('button', { 'data-do': 'copy-' + what, onclick: async () => (b.textContent = (await RH.page.copy(text)) ? 'Copied' : 'Could not copy') }, 'Copy');
+        return b;
+      };
+      const step = (n, ...kids) => h('li', {}, h('span', { class: 'num' }, String(n)), h('div', {}, kids));
+      const row = (text, what) => h('div', { class: 'paste' }, h('b', { class: 'grow' }, text), copy(text, what));
+      openCard('group', 'Keep it with its main chat', h('div', { class: 'body' }, chat
+        ? h('ol', { class: 'steps' },
+          step(1, 'In Claude\u2019s list, click the dots next to \u201c', chat.title, '\u201d.'),
+          step(2, h('b', {}, 'Move to section'), ', to one named after the main chat:', row(chat.main || 'Side chats', 'main')),
+          step('or', 'No sections there? ', h('b', {}, 'Rename'), ' it. This name goes in by itself:', row(chat.name, 'name')))
+        : h('p', {}, 'Send a side chat first. Then this shows how to put it in a section of Claude\u2019s list, or gives it a name such as \u201cSubchat of Algebra: Roots\u201d.')),
+      [h('button', { class: 'go', onclick: () => close() }, 'Done'), h('button', { 'data-do': 'use-project', onclick: () => act.showProject() }, 'Use a classic project')]);
+      cardSlot.querySelector('.go').focus();
     }
-    function showShared() {
+
+    // --- the project for new side chats ---
+    function showProject() {
       const now = act.project();
       const here = act.projectHere();
       const on = now && now.on;
@@ -373,11 +374,11 @@
           ? [h('p', {}, 'In ', h('b', {}, label), '. ', open(RH.projectUrl(now.id), 'Open it')),
             h('p', { class: 'hint' }, 'Leave its instructions and files empty: Claude would read them in every side chat.'),
             h('label', { htmlFor: 'p' }, 'Another project\u2019s link'), pasteRow, why]
-          : [h('p', {}, 'As normal chats. One project can keep them together:'),
+          : [h('p', {}, 'As normal chats. A classic project, one without a coordinator, can keep them together:'),
             h('ol', { class: 'steps' },
-              step(1, 'Go to ', open('https://claude.ai/projects', 'your projects'), ' and make a new one with \u201cProject coordinator\u201d off, e.g. \u201cSide chats\u201d.'),
+              step(1, 'Go to ', open('https://claude.ai/projects', 'your projects'), ' and open one, e.g. \u201cSide chats\u201d.'),
               step(2, 'On its page click \u201cUse this project\u201d, or paste its link here:', pasteRow, why))]),
-      [h('button', { 'data-do': 'each', onclick: () => (act.setEach(true), showProject()) }, 'One per main chat'), other, now && h('button', { 'data-do': 'turn', class: on || other ? '' : 'go', onclick: () => (close(), act.turnProject(!on)) }, on ? 'Turn off' : 'Use ' + label + ' again')],
+      other || now ? [other, now && h('button', { 'data-do': 'turn', class: on || other ? '' : 'go', onclick: () => (close(), act.turnProject(!on)) }, on ? 'Turn off' : 'Use ' + label + ' again')] : null,
       (e, at) => {
         if (e.key !== 'Enter' || at !== link) return false;
         paste();
@@ -458,6 +459,6 @@
 
     addEventListener('resize', place);
 
-    return { dock, notes, place, placeNotes, close, toast, hush, undo, takeBack, setReady, setCount, showTray, showAsk, showPicker, showProject, showKeys, showCheck, key, name: () => card && card.name, rect: () => cardSlot.getBoundingClientRect() };
+    return { dock, notes, place, placeNotes, close, toast, hush, undo, takeBack, setReady, setCount, showTray, showAsk, showPicker, showGroup, showProject, showKeys, showCheck, key, name: () => card && card.name, rect: () => cardSlot.getBoundingClientRect() };
   };
 })();

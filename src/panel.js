@@ -263,7 +263,7 @@
     const search = h('input', { type: 'text', class: 'search', placeholder: 'Search, e.g. algebra', 'aria-label': 'Search side chats', oninput: () => act.search(search.value) });
     const rowsBox = h('div', { class: 'rows', role: 'tree', 'aria-label': 'Side chats' });
     const scope = h('div', { class: 'scope', role: 'group', 'aria-label': 'Which side chats' });
-    const projectButton = h('button', { class: 'plain where', 'data-do': 'project', title: 'Where new side chats start', onclick: () => act.showProject() });
+    const projectButton = h('button', { class: 'plain where', 'data-do': 'project', onclick: () => (state.project && state.project.on ? act.showProject() : act.showGroup()) });
     list.append(h('div', { class: 'top' }, scope, search), rowsBox, h('div', { class: 'foot' }, projectButton, h('span', { class: 'grow' }),
       h('button', { class: 'plain', onclick: () => act.showKeys() }, 'Hotkeys'), h('button', { class: 'plain', onclick: () => act.showCheck() }, 'Check this page')));
 
@@ -276,7 +276,7 @@
       const rows = rowsNow();
       if (!rows.some((r) => r.id === picked)) picked = (rows.find((r) => r.id === s.active) || rows[0] || {}).id || null;
       search.hidden = !s.all;
-      projectButton.textContent = s.home === 'new' ? 'New ones get a project' : s.home ? 'New ones start in ' + RH.projectLabel(s.home) : 'New ones are normal chats';
+      projectButton.textContent = s.project && s.project.on ? 'New ones start in ' + RH.projectLabel(s.project) : 'Keep them with their main chat';
       if (search.value !== s.query) search.value = s.query;
       redraw(scope, () => [['This conversation', false], ['All conversations', true]].map(([label, all]) =>
         h('button', { 'data-key': label, 'aria-pressed': String(s.all === all), onclick: () => act.showAll(all) }, label)));
@@ -375,7 +375,7 @@
 
     return {
       el, open, close, render, setPanes, canHold, key, focusList, setWidth, check, setStacked, refocus, setSizes: panes.setSizes,
-      addFrame: panes.addFrame, dropFrame: panes.dropFrame, say: panes.say, tip: panes.tip, paneRect: panes.rect, closeMenu: panes.closeMenu, askUse: panes.askUse,
+      addFrame: panes.addFrame, dropFrame: panes.dropFrame, say: panes.say, paneRect: panes.rect, closeMenu: panes.closeMenu, askUse: panes.askUse,
       setColumn: (width) => (wanted = width),
       isOpen: () => shown,
       menuRect: () => panes.menuEl()?.getBoundingClientRect() || null,

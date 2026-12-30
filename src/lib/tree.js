@@ -4,6 +4,7 @@
 //   A node without a parent is an ordinary chat that side chats were opened from.
 //   seed: text for the message box, as last edited, kept until the chat is sent. usage: see usage.js.
 //   sum: a summary of it was asked for, for the main chat. See lookForSummary in main.js.
+//   title: what claude.ai calls it. main.js offers a better name when the person renames it there.
 //   plain: its project could not be used, so it starts as a normal chat. See project.js.
 //   tree.old: seeds of removed side chats that were never sent. claude.ai may still hold them as a draft.
 (function (root, make) {
