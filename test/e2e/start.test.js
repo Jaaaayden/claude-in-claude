@@ -1,7 +1,7 @@
 // Ways to start: data from version 0.1, less motion, a page that refuses frames, trouble with the box.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { makePerson, GUIDE, shot, ui, box, boxText, waitBox, count, select, scrollTo, side, asks, tabs, rows, seeMarks, toast, rect } = require('./person.js');
+const { makePerson, GUIDE, shot, ui, box, boxText, waitBox, count, select, scrollTo, side, asks, tabs, rows, seeMarks, toast, rect, option } = require('./person.js');
 
 const people = [];
 after(async () => {
@@ -49,7 +49,7 @@ test('data and hotkeys from version 0.1 keep working', async () => {
   await main.keyboard.press('Alt+w'); // their own key still opens the list
   await ui(main, '.row').first().waitFor();
   assert.deepEqual(await rows(main), [['1', 'Algebra', 1, ''], ['1.1', 'Half', 2, 'Not sent'], ['\u2713', 'Done one', 1, 'Done']]);
-  await ui(main, 'button:text-is("Hotkeys")').click();
+  await option(main, 'keys');
   assert.equal(await ui(main, '[data-key=into]').innerText(), 'Not set');
   await main.keyboard.press('Escape');
   await ui(main, '.mark[data-id=n2]').click();

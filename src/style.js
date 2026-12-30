@@ -62,6 +62,7 @@ kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; border: 1px solid var(
 .tool[data-do=more] svg { stroke-width: 2.4; }
 .strip { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--mark-soft); flex: none; white-space: nowrap; }
 .strip button { background: var(--bg); }
+.strip button.plain { background: none; padding: 4px 6px; }
 .strip .count { background: none; color: var(--ink); padding: 4px 6px; font-weight: 600; }
 .stage { position: relative; flex: 1; min-height: 0; margin: 0 3px 3px; overflow: hidden; }
 .stage.off { position: absolute; inset: 40px 0 0; visibility: hidden; z-index: -1; }
@@ -103,9 +104,10 @@ kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; border: 1px solid var(
 .divider.v::after { left: 4px; top: calc(50% - 20px); width: 4px; height: 40px; }
 .divider.h::after { top: 4px; left: calc(50% - 20px); height: 4px; width: 40px; }
 .divider:hover::after, .divider:focus-visible::after { opacity: .7; }
-.menu { position: absolute; z-index: 6; display: grid; min-width: 230px; padding: 5px; background: var(--bg); border: 1px solid var(--line); border-radius: 11px; box-shadow: var(--shadow); transform-origin: 100% 0; }
+.menu { position: absolute; z-index: 6; overflow: auto; display: grid; min-width: 230px; padding: 5px; background: var(--bg); border: 1px solid var(--line); border-radius: 11px; box-shadow: var(--shadow); transform-origin: 100% 0; }
 .menu button { display: flex; align-items: center; gap: 12px; border-color: transparent; padding: 7px 9px; text-align: left; }
 .menu button span { flex: 1; }
+.menu button { white-space: nowrap; }
 .menu button:focus { background: var(--hover); }
 .menu small { display: block; color: var(--soft); font-size: 12px; }
 .menu .hint { padding: 6px 9px 5px; margin-top: 4px; border-top: 1px solid var(--line); font-size: 12px; }
@@ -160,9 +162,9 @@ kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; border: 1px solid var(
 .dock { position: fixed; z-index: 2147483000; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
 .dock > * { pointer-events: auto; }
 .card, .chip { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
-.card { width: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; transform-origin: 100% 0; }
+.card { width: 100%; min-height: 0; font-size: 14.5px; display: flex; flex-direction: column; overflow: hidden; transform-origin: 100% 0; }
 .head { display: flex; align-items: center; gap: 8px; padding: 9px 8px 9px 14px; border-bottom: 1px solid var(--line); flex: none; }
-.head h2 { flex: 1; margin: 0; font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head h2 { flex: 1; margin: 0; font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stack { display: flex; flex-direction: column; min-height: 0; }
 .stack > .body:first-child:not(:last-child) { flex: none; padding-bottom: 6px; }
 .body { overflow: auto; padding: 12px 14px; min-height: 0; }
@@ -194,6 +196,10 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .body p { margin: 0 0 8px; }
 a { color: inherit; font-weight: 600; text-underline-offset: 2px; border-radius: 3px; }
 .wrong { color: var(--bad); }
+.fold summary { cursor: pointer; font-size: 13px; color: var(--soft); border-radius: 4px; }
+.fold[open] summary { margin-bottom: 12px; }
+.fold summary span { color: var(--ink); }
+.paste q { quotes: none; background: var(--mark-soft); border-radius: 6px; padding: 4px 8px; font-size: 13.5px; overflow-wrap: anywhere; }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
 .steps li { display: flex; gap: 9px; align-items: flex-start; }
 .steps li > div { flex: 1; min-width: 0; }

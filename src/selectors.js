@@ -3,7 +3,7 @@
 // verified: the day option 1 was seen on the real, signed-in site, or false. "seen" says where the
 // other names came from. When claude.ai changes, put the new name first and its date there. For each item the options are
 // tried in order and the first one that matches anything wins.
-// List > "Check this page" shows which options match right now.
+// List > Options > "Check this page" shows which options match right now.
 (function (root) {
   const RH = (root.RH = root.RH || {});
 
@@ -82,6 +82,13 @@
       verified: false,
       seen: 'guess',
       css: ['main', '#main-content', '[role="main"]'],
+    },
+    listLink: {
+      what: "Chats in Claude's own list (side chats get a line there)",
+      absent: true,
+      verified: false,
+      seen: 'guess: any link to a chat, outside the messages',
+      css: ['a[href*="/chat/"], a[href*="/task/"], a[href*="/cowork/"]'],
     },
     darkMode: {
       what: 'Dark mode mark (absent in light mode; the page colour is used first)',

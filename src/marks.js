@@ -36,7 +36,8 @@
 `;
 
   // shadow: where to draw. onOpen(id, rect): a marker was clicked. rect is in this page's coordinates.
-  RH.makeMarks = function (shadow, onOpen) {
+  // onDrop(passage): a picked passage was clicked, to take it back.
+  RH.makeMarks = function (shadow, onOpen, onDrop) {
     const page = RH.page;
     const layer = document.createElement('div');
     layer.className = 'marks';
@@ -55,7 +56,7 @@
     }
 
     let tray = []; // picked passages in this page
-    let sources = []; // [{ id, n, subject, question, done, passage }]
+    let sources = []; // [{ id, n, name, question, done, passage }]
     let active = []; // the side chats on show
     let states = new Map(); // id -> 'busy' | 'new'
     let spots = []; // [{ source, el, range, msg }]
@@ -106,13 +107,33 @@
       el.className = 'mark ' + state + (active.includes(s.id) ? ' on' : '') + (s.done ? ' done' : '');
       el.dataset.id = s.id;
       el.firstChild.textContent = s.done ? '\u2713' : s.n;
-      el.setAttribute('aria-label', 'Side chat ' + s.n + ', ' + (s.subject || 'Untitled') + ': ' + (s.question || 'Please explain this.') + (s.done ? ' (done)' : '') + ({ busy: ', answering', new: ', answer ready' }[state] || ''));
+      el.setAttribute('aria-label', 'Side chat ' + s.n + ', ' + s.name + ': ' + (s.question || 'Please explain this.') + (s.done ? ' (done)' : '') + ({ busy: ', answering', new: ', answer ready' }[state] || ''));
       return el;
     }
 
+    // A click on a picked passage. Not when it starts or clears a selection, is on a link, or is the first of
+    // a double click, which selects a word: so it waits for that.
+    let start = null;
+    let later = 0;
+    const plain = () => getSelection().isCollapsed;
+    addEventListener('pointerdown', (e) => {
+      clearTimeout(later);
+      start = tray.length && e.isTrusted && !e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && plain() ? e : null;
+    }, true);
+    addEventListener('click', (e) => {
+      const from = start;
+      start = null;
+      if (!from || Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) > 4 || !plain()) return;
+      if (!e.target.closest || e.target.localName === RH.HOST || e.target.closest('a, button, input, textarea, select, summary, label, [role=button], [contenteditable="true"]')) return;
+      refresh(); // the page may have drawn its text anew since
+      const i = hits.slice(0, tray.length).findIndex((h) => h.range && [...h.range.getClientRects()].some((r) => e.clientX >= r.left - 1 && e.clientX <= r.right + 1 && e.clientY >= r.top - 1 && e.clientY <= r.bottom + 1));
+      const passage = tray[i];
+      if (passage) later = setTimeout(() => plain() && onDrop(passage), 280);
+    }, true);
+
     function hint(el) {
       const title = document.createElement('b');
-      title.textContent = el.source.subject || 'Untitled';
+      title.textContent = el.source.name;
       const text = document.createElement('span');
       text.textContent = el.source.question || 'Please explain this.';
       tip.replaceChildren(title, text);

@@ -36,6 +36,26 @@
     return tall(above) >= 260 || tall(above) >= tall(below) ? above : below;
   }
 
+  // Where a card or a menu goes: at what it belongs to, right under it, or above it when there is more room.
+  // by: the rect of that button or text. size: what it needs. area: what it stays inside. start: lined up on
+  // the left, else on the right when that fits. With no room on either side it covers what it belongs to.
+  // Returns { left, top, width, height, origin }. height: the most it may take. origin: where it grows from.
+  function placeBy(by, size, area, gap = 6, start = false) {
+    const width = Math.min(size.width, area.right - area.left);
+    const tall = Math.min(size.height, area.bottom - area.top);
+    const below = area.bottom - by.bottom - gap;
+    const above = by.top - gap - area.top;
+    const down = tall <= below || below >= above;
+    const room = Math.max(below, above);
+    const fits = room >= Math.min(tall, 220);
+    const height = fits ? Math.min(tall, room) : tall;
+    const top = clamp(down || !fits ? by.bottom + gap : by.top - gap - height, area.top, area.bottom - height);
+    const end = !start && by.right - width >= area.left;
+    return { left: clamp(end ? by.right - width : by.left, area.left, area.right - width), top, width, height, origin: (end ? '100% ' : '0 ') + (down || !fits ? '0' : '100%') };
+  }
+  // The rect with a margin inside it.
+  const inside = (r, by = 8) => ({ left: r.left + by, top: r.top + by, right: r.right - by, bottom: r.bottom - by });
+
   // The section of the window that holds the side chats. min, best, wide: width of a single one. side:
   // least width when they stand side by side. chat: what the main chat keeps. tight: a message box
   // narrower than this is too cramped to type in, and `read` is what it keeps beside two columns. pane:
@@ -113,5 +133,5 @@
     return out;
   }
 
-  return { placeWindow, freeArea, rowsIn, sharePanel, spread, stackMarkers, PANEL };
+  return { placeWindow, placeBy, inside, freeArea, rowsIn, sharePanel, spread, stackMarkers, PANEL };
 });

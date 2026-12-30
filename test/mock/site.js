@@ -56,6 +56,7 @@ fieldset { border:1px solid var(--line); background:var(--field); border-radius:
 .ProseMirror { outline:none; min-height:44px; max-height:260px; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere } .ProseMirror p { margin:0; min-height:1.6em }
 #tools { display:flex; justify-content:flex-end; align-items:center; gap:8px; min-height:34px }
 #send { border:0; border-radius:8px; background:#c6613f; color:#fff; width:34px; height:34px; font-size:18px }
+#down { position:absolute; left:calc(50% - 18px); bottom:130px; width:36px; height:36px; border-radius:50%; border:1px solid var(--line); background:var(--field); color:inherit; z-index:2 }
 #reply { position:fixed; font:13px system-ui; background:var(--ink); color:var(--bg); border:0; border-radius:8px; padding:6px 12px }
 ${flags.fixed ? 'body { display:block } #app { position:fixed; inset:0; width:100vw; display:flex } #app > main { flex:1 }' : ''}
 </style></head><body class="empty">${flags.fixed ? '<div id="app">' : ''}
@@ -67,7 +68,7 @@ ${flags.project && !flags.project.chat ? project(flags.project) : '<div id="hell
 <div id="recent" class="home" hidden><div><span>Recent artifacts</span><a href="/new">View all</a></div><div><a href="/new">Japan trip guide</a><a href="/new">Error analysis review</a></div></div>
 ${flags.notice ? '<div id="limit">You are close to your limit. It resets at 3 pm.</div>' : ''}
 ${flags.noBox ? '' : '<fieldset><div id="box"></div><div id="tools"><button id="model" data-testid="model-selector-dropdown" aria-haspopup="menu"></button><button id="send" hidden data-testid="chat-input-send" aria-label="Send message">&#8593;</button></div></fieldset><div id="menu" role="menu" hidden></div>'}
-<button id="reply" hidden>Reply</button></main><section id="artifact" hidden>An artifact opens here, in claude.ai's own panel.</section>${flags.fixed ? '</div>' : ''}
+<button id="reply" hidden>Reply</button><button id="down" hidden aria-label="Scroll to bottom">&#8595;</button></main><section id="artifact" hidden>An artifact opens here, in claude.ai's own panel.</section>${flags.fixed ? '</div>' : ''}
 <script type="module" src="/mock/page.js"></script></body></html>`;
 
 function makeSite() {

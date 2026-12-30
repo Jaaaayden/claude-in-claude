@@ -13,7 +13,7 @@ before(async () => {
   me.site.projects[ID] = { name: 'Side chats' };
   main = await me.start();
   await me.resize(1536, 860);
-  await me.set({ projectTip: true, groupTip: true });
+  await me.set({ projectTip: true });
   await me.sends(await me.askAbout('Otherwise complete', 'Why add that square?', 'Algebra'));
 });
 after(() => me.end());

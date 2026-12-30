@@ -19,7 +19,7 @@ function findChromium() {
   throw new Error('No Chromium found: set CHROMIUM to its path');
 }
 
-async function launch(profile, site, { headless = true, ext = EXT, reducedMotion } = {}) {
+async function launch(profile, site, { headless = true, ext = EXT, reducedMotion, fresh = false } = {}) {
   const context = await chromium.launchPersistentContext(profile, {
     executablePath: findChromium(),
     headless,
@@ -44,6 +44,8 @@ async function launch(profile, site, { headless = true, ext = EXT, reducedMotion
     const [win] = await chrome.windows.getAll();
     await chrome.windows.update(win.id, { left: 0, top: 0, width: 1280, height: 860 });
   });
+  // The tests know every button. fresh: as a new user has it, with few of them.
+  if (!fresh) await worker.evaluate(() => chrome.storage.local.set({ buttons: 'all' }));
   return context;
 }
 

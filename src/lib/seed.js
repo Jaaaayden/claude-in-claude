@@ -129,7 +129,8 @@
 
   // What a side chat is called in Claude's own list, so that it is found by its main chat there.
   const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '\u2026' : s);
-  const listName = (main, subject) => 'Subchat of ' + cut((main || '').trim() || 'a chat', 40) + ': ' + cut((subject || '').trim() || 'Untitled', 50);
+  const ofMain = (main) => 'Subchat of ' + cut((main || '').trim() || 'a chat', 40);
+  const listName = (main, subject) => ofMain(main) + ': ' + cut((subject || '').trim() || 'Untitled', 50);
 
   const words = (s) => (s.match(/\S+/g) || []).length;
 
@@ -145,5 +146,5 @@
     return hit / want.size >= 0.3;
   }
 
-  return { SEED_MODES: MODES, SEED_MOST: MOST, cutChat, choices, buildSeed, buildAddition, buildLink, buildTakeaway, SUMMARY_ASK, isSummaryAsk, listName, wordCount: words, looksLikeSeed };
+  return { SEED_MODES: MODES, SEED_MOST: MOST, cutChat, choices, buildSeed, buildAddition, buildLink, buildTakeaway, SUMMARY_ASK, isSummaryAsk, listName, ofMain, wordCount: words, looksLikeSeed };
 });

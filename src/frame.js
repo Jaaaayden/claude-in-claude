@@ -30,9 +30,9 @@
     const at = el.getBoundingClientRect();
     const h = hub();
     if (h) h.openFrom(id, { left: at.left + r.left, top: at.top + r.top, width: r.width, height: r.height });
-  });
+  }, (passage) => hub() && hub().unpick(passage));
 
-  RH.makePill(shadow, () => hub() && { keys: hub().keys(), more: hub().more() }, (what) => hub() && hub().pill(el, what));
+  RH.makePill(shadow, () => hub() && { keys: hub().keys(), more: hub().more(), few: hub().few(), use: true }, (what) => hub() && hub().pill(el, what));
   page.onRename((name, el) => hub() && hub().listName(name, el));
   const meter = RH.makeMeter(async (m) => hub() && hub().measure(m));
 

@@ -2,7 +2,7 @@
 // page is not as hoped. The mock project page is a guess: the real one was never seen.
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { makePerson, GUIDE, shot, ui, box, boxText, waitBox, select, scrollTo, side, pane, press, asks, tabs, toast, rect } = require('./person.js');
+const { makePerson, GUIDE, shot, ui, box, boxText, waitBox, select, scrollTo, side, pane, press, asks, tabs, toast, rect, option } = require('./person.js');
 
 const ID = '0190aaaa-bbbb-7ccc-8ddd-eeeeffff0000';
 const PAGE = 'https://claude.ai/project/' + ID;
@@ -38,14 +38,12 @@ const presetPlain = async (text, subject, question) => {
   await toast(main, 'could not be opened, so \u201c' + subject + '\u201d is a normal chat');
   return side(main, question);
 };
-// group: stay on the first card, the one about Claude's list, which is there while no project is used.
-async function openCard(group) {
+async function openCard() {
   if (!(await ui(main, '.list').isVisible())) await main.keyboard.press('Alt+m');
-  await ui(main, '.list [data-do=project]').click();
+  const now = ui(main, '.list [data-do=project]'); // names the project that is in use
+  if (await now.isVisible()) await now.click();
+  else await option(main, 'project');
   await ui(main, '.card').waitFor();
-  await settle(350);
-  if (group || !(await ui(main, '.card [data-do=use-project]').isVisible())) return;
-  await ui(main, '.card [data-do=use-project]').click();
   await settle(350);
 }
 
@@ -54,10 +52,7 @@ test('without a project a side chat starts as before, and the card tells how to 
   early = await preset('A quadratic has the form', 'Early');
   await me.sends(early);
   assert.deepEqual(opened(), ['GET /new']);
-  await openCard(true);
-  assert.match(await ui(main, '.card').innerText(), /Keep it with its main chat/);
-  await ui(main, '.card [data-do=use-project]').click();
-  await settle(350);
+  await openCard();
   await shot(main, '61-how-to');
   assert.match(await ui(main, '.card').innerText(), /A classic project, one without a coordinator/);
   assert.equal(await ui(main, '.card a').getAttribute('href'), 'https://claude.ai/projects');
@@ -220,8 +215,7 @@ test('waved away once, the offer does not come back by itself, but the card stil
   await page.waitForTimeout(1500);
   assert.equal(await ui(page, '.toast').isVisible(), false);
   await page.keyboard.press('Alt+m');
-  await ui(page, '.list [data-do=project]').click();
-  await ui(page, '.card [data-do=use-project]').click();
+  await option(page, 'project');
   await ui(page, '.card .go:has-text("Use this project")').click();
   assert.equal((await stored()).id, ID);
   await page.close();

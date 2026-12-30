@@ -4,7 +4,7 @@
 //   A node without a parent is an ordinary chat that side chats were opened from.
 //   seed: text for the message box, as last edited, kept until the chat is sent. usage: see usage.js.
 //   sum: a summary of it was asked for, for the main chat. See lookForSummary in main.js.
-//   title: what claude.ai calls it. main.js offers a better name when the person renames it there.
+//   title: what claude.ai calls it, also for an ordinary chat. See chatName.
 //   plain: its project could not be used, so it starts as a normal chat. See project.js.
 //   tree.old: seeds of removed side chats that were never sent. claude.ai may still hold them as a draft.
 (function (root, make) {
@@ -39,6 +39,15 @@
   function editNode(tree, id, fields) {
     if (!tree.nodes[id]) return tree;
     return { ...tree, nodes: { ...tree.nodes, [id]: { ...tree.nodes[id], ...fields } } };
+  }
+
+  // What a chat is called here. A side chat: the name the person gave it, else the one claude.ai gave it, and
+  // its question until there is one. An ordinary chat: what claude.ai calls it now.
+  const short = (s) => (s && s.length > 40 ? s.slice(0, 39).trimEnd() + '\u2026' : s);
+  function chatName(n) {
+    if (!n) return 'Untitled';
+    const title = (n.title || '').replace(/^Subchat of .*?: /, '').trim();
+    return (n.parent ? n.subject || title : title || n.subject) || short((n.question || '').trim()) || 'Untitled';
   }
 
   // Oldest first. Storage sorts by text, which puts n10 before n2.
@@ -131,7 +140,7 @@
       .filter((n) => !n.parent || !tree.nodes[n.parent])
       .map((chat) => {
         const all = sideChats(tree, chat.id);
-        const rows = holds(chat.subject) ? all : all.filter((r) => holds([chat.subject, r.subject, r.question, ...r.passages.map((p) => p.text)].join(' ')));
+        const rows = holds(chatName(chat)) ? all : all.filter((r) => holds([chatName(chat), chatName(r), r.question, ...r.passages.map((p) => p.text)].join(' ')));
         return { chat, rows, last: Math.max(...all.map((r) => r.at || 0), 0) };
       })
       .filter((g) => g.rows.length)
@@ -153,5 +162,5 @@
   const nodeByKey = (tree, key, pattern) =>
     (key && Object.values(tree.nodes).find((n) => n.url && chatId(chatKey(n.url, pattern)) === chatId(key))) || null;
 
-  return { emptyTree, migrateTree, addNode, editNode, removeNode, restoreNodes, mergeTwins, strays, childrenOf, pathOf, rootOf, isUnder, numberOf, sideChats, groupsOf, chatKey, chatId, nodeByKey };
+  return { chatName, emptyTree, migrateTree, addNode, editNode, removeNode, restoreNodes, mergeTwins, strays, childrenOf, pathOf, rootOf, isUnder, numberOf, sideChats, groupsOf, chatKey, chatId, nodeByKey };
 });
