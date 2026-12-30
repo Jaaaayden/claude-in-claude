@@ -118,6 +118,57 @@ body > * { max-width: 100% !important; }` : '');
   const rawTitle = () => document.title;
   const chatTitle = () => document.title.replace(RH.TITLE_SUFFIX, '').trim() || 'Chat';
 
+  // --- the page's own list of chats -------------------------------------------------------------
+  // A side chat gets a line there that says whose it is, e.g. "Subchat of Math study guide". Display only:
+  // an attribute and a style, so the name and the page's own nodes stay as they are. Where a second line has
+  // no room, "Subchat" stands before the name.
+  const TAG = 'data-rh-of';
+  const TAGS = `[${TAG}] { line-height: 1.25 !important; }
+[${TAG}]::after { content: attr(${TAG}); display: block; font-size: 11px; line-height: 13px; font-weight: 400; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[${TAG}][data-rh-way="in"]::after { content: none; }
+[${TAG}][data-rh-way="in"]::before { content: "Subchat \\00b7\\00a0"; opacity: .7; }`;
+  let tags = null;
+  const tagged = new Set();
+  // The element that holds the name in that link, or beside it when the link itself is empty.
+  function nameIn(link) {
+    for (let el = link, i = 0; el && i < 3; el = el.parentElement, i++) {
+      if (i && el.querySelectorAll(S.listLink.css[0]).length > 1) return null;
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, (n) => (n.nodeValue.trim().length > 1 && !(i && n.parentElement.closest('button')) ? 1 : 3));
+      const text = walk.nextNode();
+      if (text) return text.parentElement;
+    }
+    return null;
+  }
+  // lineFor(id of a chat): its line, or null.
+  function tagList(lineFor) {
+    const want = new Map();
+    const inText = matches('assistantMessage').concat(matches('userMessage'));
+    for (const link of matches('listLink')) {
+      const line = lineFor(RH.chatId(RH.chatKey(link.href, RH.CHAT_PATH)));
+      if (!line || inText.some((m) => m.contains(link))) continue;
+      const el = nameIn(link);
+      if (el && !/^\s*Subchat of /.test(el.textContent)) want.set(el, { line, link });
+    }
+    for (const el of tagged) {
+      if (want.has(el) && el.isConnected) continue;
+      el.removeAttribute(TAG);
+      el.removeAttribute('data-rh-way');
+      tagged.delete(el);
+    }
+    if (!want.size) return;
+    if (!tags) (tags = new CSSStyleSheet()).replaceSync(TAGS);
+    if (!document.adoptedStyleSheets.includes(tags)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, tags];
+    for (const [el, { line, link }] of want) {
+      if (el.getAttribute(TAG) === line) continue;
+      el.setAttribute(TAG, line);
+      tagged.add(el);
+      if (!shown(el)) continue;
+      const row = (link.contains(el) ? link : el.parentElement).getBoundingClientRect();
+      const cut = /flex|grid/.test(getComputedStyle(el).display) || el.scrollHeight > el.clientHeight + 1 || el.getBoundingClientRect().bottom > row.bottom + 1;
+      if (cut) el.setAttribute('data-rh-way', 'in');
+    }
+  }
+
   // --- messages and passages --------------------------------------------------------------------
 
   // [{ el, role }] in page order. role 'page' is the fallback, and covers text outside messages.
@@ -670,7 +721,7 @@ body > * { max-width: 100% !important; }` : '');
     });
 
   RH.page = {
-    messageBox, composer, boxArea, regions, note, chatSoFar, readChat, shown, viewArea, isDark, chatTitle, rawTitle, modelName, answering, lastAnswer, lastAsked, latest, textIn, unsent, typedAt: () => typedAt, mine: () => mine_, sameText, takeOut, onRename, column, style, giveRoom,
+    messageBox, composer, boxArea, regions, note, chatSoFar, readChat, shown, viewArea, isDark, chatTitle, rawTitle, modelName, answering, lastAnswer, lastAsked, latest, textIn, unsent, typedAt: () => typedAt, mine: () => mine_, sameText, takeOut, onRename, tagList, column, style, giveRoom,
     messages, selected, selectionRect: () => (getSelection().isCollapsed ? null : getSelection().getRangeAt(0).getBoundingClientRect()), clearSelection: () => getSelection().removeAllRanges(), locate, refreshed, paint, goTo, fill, showSend, copy, check, waitFor, sleep,
   };
 })();
