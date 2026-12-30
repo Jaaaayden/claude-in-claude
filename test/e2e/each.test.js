@@ -38,7 +38,7 @@ async function maker(page) {
 test('the first side chat opens a new project with the name filled in, and nothing is made without a press', async () => {
   await ask(main, 'A quadratic has the form', 'Why that form?', 'Form');
   const frame = await maker(main);
-  await tip(main).getByText('Press Create below').waitFor();
+  await tip(main).getByText('then press Create').waitFor();
   assert.equal(await frame.locator('#pname').inputValue(), 'Math study guide');
   assert.equal(await frame.locator('#about').inputValue(), '', 'only the name');
   assert.deepEqual(me.site.made, []);
@@ -71,10 +71,10 @@ test('another main chat gets its own, also when the page loads anew and two side
   const words = await trip.evaluate(() => [...document.querySelectorAll('#rows [data-testid=assistant-message] p')].map((p) => p.textContent.trim()).filter((t) => t.length > 12).slice(0, 1)[0].slice(0, 12));
   await ask(trip, words, 'First?', 'One');
   await maker(trip);
-  await tip(trip).getByText('Press Create below').waitFor();
+  await tip(trip).getByText('then press Create').waitFor();
   await ask(trip, words, 'Second?', 'Two');
   const second = await maker(trip);
-  await tip(trip).last().getByText('Press Create below').waitFor();
+  await tip(trip).last().getByText('then press Create').waitFor();
   await trip.waitForTimeout(800);
   await second.locator('#make').click();
   await trip.waitForTimeout(500);
@@ -103,7 +103,7 @@ test('a page we do not know: the person types the name, and the rest works', asy
   await ui(main, '.card [data-do=fresh]').click();
   await ask(main, 'A quadratic has the form', 'Odd?', 'Odd');
   const frame = await maker(main);
-  await tip(main).getByText('Make or pick a project below').waitFor();
+  await tip(main).getByText('Make a project below').waitFor();
   await shot(main, '93-name-by-hand');
   await frame.locator('#pname').click();
   await frame.locator('#pname').pressSequentially('Mine');
@@ -137,7 +137,7 @@ test('sent on to the list of projects, and the new one has no message box we kno
   me.site.flags = { create: 'odd', toList: true, go: 'load', next: { noBox: true } };
   await ask(trip, 'Take the train', 'Listed?', 'Listed');
   const frame = await maker(trip);
-  await tip(trip).getByText('Make or pick a project below').waitFor();
+  await tip(trip).getByText('Make a project below').waitFor();
   assert.equal(new URL(frame.url()).pathname, '/projects');
   await frame.locator('#pname').click();
   await frame.locator('#pname').pressSequentially('Trips');
@@ -147,5 +147,23 @@ test('sent on to the list of projects, and the new one has no message box we kno
   assert.equal(me.site.made.length, made + 1);
   assert.equal((await top('trip-plan')).project.name, 'Trips', 'kept: it is there, only not usable');
   await trip.close();
+  me.sentNothingElse();
+});
+
+test('a project with a coordinator cannot hold side chats: the question is in a normal chat, and nothing went to the coordinator', async () => {
+  if (!(await ui(main, '.list').isVisible())) await main.keyboard.press('Alt+m');
+  await ui(main, '.list [data-do=project]').click();
+  await ui(main, '.card [data-do=fresh]').click();
+  const sent = me.site.sent.length;
+  me.site.flags = { go: 'coordinator' };
+  await ask(main, 'A quadratic has the form', 'Lost?', 'Lost');
+  const frame = await maker(main);
+  await tip(main).getByText('then press Create').waitFor();
+  await frame.locator('#make').click();
+  await ui(main, '.toast:has-text("your question is in a normal chat")').waitFor({ timeout: 20000 });
+  assert.equal((await side(main, 'Lost?')).url(), 'https://claude.ai/new');
+  assert.equal(await ui(main, '.makes:not([hidden])').count(), 0);
+  assert.equal(me.site.sent.length, sent);
+  await shot(main, '95-coordinator');
   me.sentNothingElse();
 });

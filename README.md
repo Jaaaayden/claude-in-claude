@@ -43,15 +43,20 @@ wide enough, else stacked. The main text moves to the left.
 
 ### Keep side chats in a project
 
-Each main chat gets a Claude project of its own, named after it, e.g. "Math study guide".
+Side chats are normal chats. If you like, each main chat gets a Claude project of its own, named after it, e.g. "Math
+study guide": List > "New ones are normal chats" > "One per main chat". Then:
 
 1. Your first side question in a chat opens Claude's page for a new project in the panel, with the name filled in.
-2. Press Create there. The question then goes into the new project, and later side chats of that chat start in it.
+2. Turn off "Project coordinator" there and press Create. The question then goes into the new project, and later side
+   chats of that chat start in it. A project with a coordinator is a conversation of its own and cannot hold chats: if
+   you make one, the question goes to a normal chat.
 
 "Use normal chats" there skips it for that chat. List > "New ones start in ..." changes it later. Rabbit Hole never presses
 Create. If it does not know the page, you type the name yourself.
 
-Or use one project for all chats: List > "New ones start in ..." > "One for all chats".
+The main chat goes in by hand: "..." next to its name in Claude, then "Add to project".
+
+Or use one project for all chats, also with the coordinator off:
 
 1. In Claude, open Projects and make a new one, e.g. "Side chats". Leave its instructions and files empty, or Claude reads
    them in every side chat.

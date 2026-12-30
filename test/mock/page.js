@@ -182,6 +182,13 @@ $('#make') && $('#make').addEventListener('click', async () => {
   const name = $('#pname').value ?? $('#pname').textContent;
   if (!name) return;
   const { id } = await (await fetch('/mock/project', { method: 'POST', body: JSON.stringify({ name }) })).json();
+  if (flags.go === 'coordinator') { // a conversation of its own, with a box and a first message
+    $('#project').innerHTML = '<h1></h1><p>Hi, welcome to your new project. What would you like to start with here?</p>';
+    $('#project h1').textContent = name;
+    history.pushState({}, '', '/coordinator/' + id);
+    $('fieldset').hidden = false;
+    return;
+  }
   if (flags.go === 'load') return location.assign('/project/' + id);
   flags.project = { id, name };
   $('#project').innerHTML = '<h1></h1>';

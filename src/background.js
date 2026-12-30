@@ -195,7 +195,7 @@ const ops = {
     s.tree = RH.editNode(s.tree, m.id, { understood: false });
     const { project, projectEach } = await chrome.storage.local.get(['project', 'projectEach']);
     // A new project is made in the panel only: a window without one starts as a normal chat.
-    const home = RH.homeOf(s.tree.nodes[RH.rootOf(s.tree, m.id)], project, projectEach !== false);
+    const home = RH.homeOf(s.tree.nodes[RH.rootOf(s.tree, m.id)], project, projectEach === true);
     bind(s, m.id, await newWindow(s, node.url || RH.startUrl(home === 'new' ? null : home && { ...home, on: true }, node, RH.NEW_CHAT_URL), sender.tab, m.screen), true);
   },
 

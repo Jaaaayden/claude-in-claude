@@ -56,7 +56,7 @@ test('without a project a side chat starts as before, and the project is offered
   await ui(main, '.card').waitFor();
   await settle(350);
   await shot(main, '61-how-to');
-  assert.match(await ui(main, '.card').innerText(), /your projects and make a new one, e\.g\. \u201cSide chats\u201d/);
+  assert.match(await ui(main, '.card').innerText(), /your projects and make a new one with \u201cProject coordinator\u201d off, e\.g\. \u201cSide chats\u201d/);
   assert.equal(await ui(main, '.card a').getAttribute('href'), 'https://claude.ai/projects');
   // Only links of claude.ai projects.
   for (const bad of ['https://claude.ai.evil.example/project/' + ID, GUIDE, 'Side chats']) {

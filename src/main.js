@@ -17,7 +17,7 @@
   let all = false;
   let query = '';
   let project = null; // where new side chats start, see project.js
-  let each = true; // does every main chat get a project of its own?
+  let each = false; // does every main chat get a project of its own?
   let projectTip = true; // was the offer made?
   let goBack = null; // after a jump to a source: the side chat to return to
   const seen = new Map(); // conversation -> { id, open, panes }, to restore the panel when returning to it
@@ -256,13 +256,24 @@
     if (isUp(f.id)) f.el.inert = false;
     const named = await side.page.nameProject(name, 6000, () => f.open && f.id === active && f.side === side && !elsewhere(f, f.opened));
     if (f.side !== side || !f.making) return;
-    if (named) panel.tip(f.id, 'Press Create below. The side chats of this chat then start in \u201c' + name + '\u201d', buttons);
-    else panel.tip(f.id, 'Make or pick a project below, e.g. \u201c' + name + '\u201d. The side chats of this chat then start in it', [['Copy the name', () => page.copy(name)], ...buttons]);
+    if (named) panel.tip(f.id, 'Turn off \u201cProject coordinator\u201d, then press Create. Side chats then start in \u201c' + name + '\u201d', buttons);
+    else panel.tip(f.id, 'Make a project below, e.g. \u201c' + name + '\u201d, with \u201cProject coordinator\u201d turned off. Side chats then start in it', [['Copy the name', () => page.copy(name)], ...buttons]);
   }
   // Is it there now? Then every side chat that waited for it goes there.
   function madeProject(f) {
     const id = RH.projectId(f.side.url());
-    if (!id || !RH.onProject(f.side.url(), id)) return false;
+    if (!id || !RH.onProject(f.side.url(), id)) {
+      // Somewhere else altogether: a project with a coordinator is a conversation of its own, not a place for
+      // chats. The question must not wait there.
+      clearTimeout(f.lost);
+      const { side } = f;
+      if (!RH.amongProjects(side.url())) f.lost = setTimeout(() => {
+        if (!f.making || f.side !== side || frames.get(f.id) !== f || RH.amongProjects(side.url()) || RH.projectId(side.url())) return;
+        keepProject(f.id, { off: true });
+        making(f.id).forEach((x) => (startPlain(x), (x.astray = true)));
+      }, 1500);
+      return false;
+    }
     const own = { id, name: newName(f.id) };
     const waiting = making(f.id);
     keepProject(f.id, own);
@@ -330,8 +341,8 @@
         f.clean = side.page.sameText(side.page.unsent(), f.seed);
         side.tidy(); // before the box is seen
         side.page.showSend();
-        if (how !== 'moved') filled(how, f.seed, node.subject, f.id, f.fell);
-        f.fell = null;
+        if (how !== 'moved') filled(how, f.seed, node.subject, f.id, f.fell, f.astray);
+        f.fell = f.astray = null;
         f.wait.done(side);
       }).catch(() => {});
     } else f.wait.done(side);
@@ -1307,9 +1318,13 @@
     return false;
   }
   // fell: the project it should have started in.
-  const filled = (how, seed, subject, id, fell) => {
+  const filled = (how, seed, subject, id, fell, astray) => {
     const part = partly && partly.id === id ? ' with ' + RH.many(partly.n, 'message') + ' of the chat, not all of it' : '';
     if (part) partly = null;
+    if (astray && (how === 'filled' || how === 'after-draft')) {
+      say('That kind of project answers by itself and cannot hold side chats, so your question is in a normal chat: check it, then press Send', { ms: 15000 });
+      return true;
+    }
     if (fell && (how === 'filled' || how === 'after-draft')) {
       say(cap(RH.projectLabel(fell)) + ' could not be opened, so \u201c' + (subject || 'Untitled') + '\u201d is a normal chat' + part + ': check it, then press Send', { ms: 12000, buttons: [['Check the project', () => cards.showProject()]] });
       return true;
@@ -1540,7 +1555,7 @@
     if (changes.keys) keys = RH.mergeKeys(changes.keys.newValue);
     if (changes.projectTip) projectTip = changes.projectTip.newValue;
     if (changes.projectEach) {
-      each = changes.projectEach.newValue !== false;
+      each = changes.projectEach.newValue === true;
       draw();
     }
     if (changes.project) {
@@ -1578,7 +1593,7 @@
 
   async function start() {
     const got = await chrome.storage.local.get(['keys', 'boxWidth', 'boxSizes', 'stacked', 'project', 'projectEach', 'projectTip']);
-    each = got.projectEach !== false;
+    each = got.projectEach === true;
     project = got.project || null;
     projectTip = got.projectTip || false;
     keys = RH.mergeKeys(got.keys);

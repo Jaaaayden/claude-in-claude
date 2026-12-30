@@ -27,7 +27,7 @@
 
   const onProjectPage = () => RH.onProject(location.href, RH.projectId(location.href));
   // The list of projects and the page for a new one have text fields, but no message box.
-  const amongProjects = () => /^\/projects(\/|$)/.test(location.pathname);
+  const amongProjects = () => RH.amongProjects(location.href);
   const messageBox = () => (amongProjects() ? null : matches(onProjectPage() ? 'projectBox' : 'messageBox').filter(shown).pop() || null);
 
   // The message box with everything around it that belongs to it: model picker, Send.
