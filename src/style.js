@@ -13,6 +13,10 @@
 }
 .dock, .notes, .panel, .scrim { font: 14px/1.45 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--ink); text-align: left; }
 * { box-sizing: border-box; }
+/* Our own parts only: a frame keeps the scheme of its page. */
+.dock, .notes, .bar, .strip, .list, .menu { color-scheme: light; }
+:host(.dark) :is(.dock, .notes, .bar, .strip, .list, .menu) { color-scheme: dark; }
+.body, .rows, .menu, textarea { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 30%, transparent) transparent; }
 [hidden] { display: none !important; }
 button {
   font: inherit; font-size: 13px; color: var(--ink); background: transparent; border: 1px solid var(--line);

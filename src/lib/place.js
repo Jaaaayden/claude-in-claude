@@ -37,21 +37,24 @@
   }
 
   // Where a card or a menu goes: at what it belongs to, right under it, or above it when there is more room.
+  // What fits in neither place moves over it as far as needed: a card scrolls only when the area is too low.
   // by: the rect of that button or text. size: what it needs. area: what it stays inside. start: lined up on
-  // the left, else on the right when that fits. With no room on either side it covers what it belongs to.
-  // Returns { left, top, width, height, origin }. height: the most it may take. origin: where it grows from.
+  // the left, else on the right when that fits.
+  // Text on the page (start) is not covered while there is room to its right or left.
+  // Returns { left, top, width, height, origin }. origin: where it grows from.
   function placeBy(by, size, area, gap = 6, start = false) {
     const width = Math.min(size.width, area.right - area.left);
     const tall = Math.min(size.height, area.bottom - area.top);
     const below = area.bottom - by.bottom - gap;
     const above = by.top - gap - area.top;
     const down = tall <= below || below >= above;
-    const room = Math.max(below, above);
-    const fits = room >= Math.min(tall, 220);
-    const height = fits ? Math.min(tall, room) : tall;
-    const top = clamp(down || !fits ? by.bottom + gap : by.top - gap - height, area.top, area.bottom - height);
+    if (start && tall > Math.max(below, above)) {
+      const side = [by.right + gap, by.left - gap - width].find((x) => x >= area.left && x + width <= area.right);
+      if (side !== undefined) return { left: side, top: clamp(by.top, area.top, area.bottom - tall), width, height: tall, origin: side > by.left ? '0 50%' : '100% 50%' };
+    }
+    const top = clamp(down ? by.bottom + gap : by.top - gap - tall, area.top, area.bottom - tall);
     const end = !start && by.right - width >= area.left;
-    return { left: clamp(end ? by.right - width : by.left, area.left, area.right - width), top, width, height, origin: (end ? '100% ' : '0 ') + (down || !fits ? '0' : '100%') };
+    return { left: clamp(end ? by.right - width : by.left, area.left, area.right - width), top, width, height: tall, origin: (end ? '100% ' : '0 ') + (down ? '0' : '100%') };
   }
   // The rect with a margin inside it.
   const inside = (r, by = 8) => ({ left: r.left + by, top: r.top + by, right: r.right - by, bottom: r.bottom - by });

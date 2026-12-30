@@ -134,9 +134,15 @@ test('a card stands at its button, inside the area, on the side with room', () =
   assert.equal(placeBy(at(810, 50), size, area).left, 810);
   // Text keeps the left edge.
   assert.equal(placeBy(at(1190, 50), size, area, 6, true).left, 912);
-  // Too tall for either side, but one has enough to scroll in.
-  assert.deepEqual((({ top, height }) => [top, height])(placeBy(at(1190, 200), { width: 360, height: 900 }, area)), [234, 618]);
-  // Hardly any room: over the button rather than a sliver.
+  // It fits on neither side, but in the area: over the button as far as needed, and nothing to scroll.
+  assert.deepEqual((({ top, height }) => [top, height])(placeBy(at(1190, 400), { width: 360, height: 600 }, area)), [252, 600]);
+  // Text is not covered while there is room beside it.
+  const page = { left: 10, top: 10, right: 790, bottom: 690 };
+  const line = { left: 290, right: 410, top: 360, bottom: 385 };
+  assert.deepEqual((({ left, top }) => [left, top])(placeBy(line, { width: 360, height: 405 }, page, 6, true)), [416, 285]);
+  assert.equal(placeBy({ ...line, left: 400, right: 500 }, { width: 360, height: 405 }, page, 6, true).left, 34);
+  // Higher than the area: all of that.
+  assert.deepEqual((({ top, height }) => [top, height])(placeBy(at(1190, 200), { width: 360, height: 900 }, area)), [8, 844]);
   const low = { left: 0, top: 8, right: 400, bottom: 300 };
   const c = placeBy(at(100, 140), { width: 360, height: 280 }, low);
   assert.ok(c.top >= 8 && c.top + c.height <= 300 && c.height === 280);
