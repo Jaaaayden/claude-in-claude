@@ -1,0 +1,4 @@
+/* Painted by the CSS Custom Highlight API, so the page's own elements stay untouched. */
+::highlight(rh-tray) { background-color: rgba(240, 180, 20, 0.42); }
+::highlight(rh-source) { text-decoration: underline dotted 2px rgba(214, 140, 0, 0.95); }
+::highlight(rh-flash) { background-color: rgba(240, 180, 20, 0.6); }
