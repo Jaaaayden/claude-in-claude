@@ -141,3 +141,17 @@ test('side chats keep their numbers past the ninth: storage hands them back sort
   const stored = { ...tree, nodes: Object.fromEntries(Object.entries(tree.nodes).sort(([a], [b]) => (a < b ? -1 : 1))) };
   assert.deepEqual(T.sideChats(stored, top).map((c) => c.n + ' ' + c.subject), Array.from({ length: 12 }, (_, i) => `${i + 1} S${i + 1}`));
 });
+
+test('what a chat is called: the given name, else Claude\u2019s, else its question', () => {
+  const { chatName } = require('../../src/lib/tree.js');
+  const side = { parent: 'n1', subject: '', question: 'Compare the popularity of all these repositories' };
+  assert.equal(chatName({ ...side, subject: 'Roots', title: 'Quadratic roots' }), 'Roots');
+  assert.equal(chatName({ ...side, title: 'Popularity of AI harness repos' }), 'Popularity of AI harness repos');
+  assert.equal(chatName({ ...side, title: 'Subchat of Partial results: Popularity' }), 'Popularity');
+  assert.equal(chatName(side), 'Compare the popularity of all these repo\u2026'.slice(0, 39) + '\u2026');
+  assert.equal(chatName({ parent: 'n1', subject: '', question: '' }), 'Untitled');
+  assert.equal(chatName(undefined), 'Untitled');
+  // An ordinary chat goes by what Claude calls it now.
+  assert.equal(chatName({ parent: null, subject: 'Chat', title: 'Math study guide' }), 'Math study guide');
+  assert.equal(chatName({ parent: null, subject: 'Math study guide' }), 'Math study guide');
+});
