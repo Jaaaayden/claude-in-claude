@@ -18,44 +18,50 @@ extension only opens chats and fills in message boxes.
 ## Use it
 
 1. Select text in an answer and click "Ask on the side".
-2. Type the question and press Enter. A side chat opens in a box beside the main text, filled in. "What Claude gets to
-   read" says how much goes along, from just the selection to the whole chat, and outlines it on the page.
+2. Type the question and press Enter. A side chat opens in a box beside the main text, filled in.
 3. Press Send there. Pick another model first if you like, e.g. Haiku for a quick definition.
 
-Ask about something else and a second box opens with it. Up to four show at once: in two columns when the window is
-wide enough, else stacked. The main text moves to the left.
+That is all a new user sees. The rest is one click away, behind "⋯" on a selection and on each box:
 
-- **The row on top**: every side chat of this conversation. The framed ones are on show. Click one to open it, or to
-  close the one in use.
+- **Into the main chat**: select a line in the side chat and click "Use in main chat". It goes into the main chat's
+  message box, below anything you already typed. With nothing selected, "⋯ > Use in main chat" offers the last answer, or
+  a short summary: that fills the side chat's box with a request for about 3 lines, and you press Send there.
+- **Side chats of side chats**: select a line in a side chat and click "Ask on the side" there. Its number is 1.1.
+- **How much goes along**: "Claude also reads" in the question card, from just the selection to the whole chat. Open it
+  to see that part outlined on the page.
+- **Several passages at once**: "⋯ > Pick" or Alt+A, e.g. one line from Algebra and one from Geometry. Click a picked
+  passage to unpick it, or "Clear" for all.
+- **Its lines**: "⋯ > Show its lines" jumps to what a side chat is about. "Back to side chat" or Alt+S brings you back.
+- **In the same menu**: mark it as done, add from another side chat, show only this one, open it in its own window, or
+  remove it from the list.
+
+Prefer everything on show? List > Options > "Show all buttons". Whoever used an earlier version has them already.
+
+With more side chats:
+
+- **Up to four show at once**: in two columns when the window is wide enough, else stacked. The main text moves left.
+- **The row on top**: every side chat of this conversation. Click one to open it, or to close the one in use.
 - **Numbers in the main chat**: click one to open its side chat, again to close it.
-- **Bell**: an answer came in while you were elsewhere, e.g. in another box. Three dots: still answering. It goes away
-  once you look.
-- **Source**: jumps to the lines a side chat is about. "Back to side chat" or Alt+S brings you back.
-- **Use in main chat**: puts what you selected in the side chat into the main chat's message box, below anything you
-  already typed. With nothing selected it offers the last answer, or a short summary: that fills the side chat's box with
-  a request for about 3 lines, you press Send there, and one click brings the summary over. If you are typing in the
-  main box or went to another chat meanwhile, nothing is put in: a message has the text for you.
-- **... menu**: mark it as done, add from another side chat, show only this one, open it in its own window, or remove it
-  from the list.
-- **Messages**: at the bottom of the main text, e.g. "Removed ... Undo". They never cover an open menu.
+- **Bell**: an answer came in while you were elsewhere, e.g. in another box. Three dots: still answering.
 - **Space between them**: drag to resize, double-click to even out. The left edge sets the width of the whole part;
   double-click it to fill the free space again. Sizes are remembered.
-- **Stack / side by side**: the button in the row on top, when both fit.
 - **List**: all side chats, also those of other conversations, with search. Arrows move, Enter opens, J goes to the
   source, D marks it as done, Del removes it and Undo or Ctrl+Z brings it back (the chat itself stays on claude.ai).
 
-### Keep side chats with their main chat in Claude's own list
+If you are typing in the main box or went to another chat before a text arrives there, nothing is put in: a message has
+the text for you.
 
-Click the dots next to a side chat in Claude's list, then:
+### In Claude's own list
 
-- **Move to section**, in Claude's new look: one section for each main chat, e.g. "Math study guide".
-- **Rename**, where there are no sections: Rabbit Hole fills in "Subchat of Math study guide: Roots". Keep it, change it or
-  undo it, then press Enter.
+Claude names a side chat by itself, e.g. "Popularity of AI harness repos". While Rabbit Hole is on, a line under that
+name says whose it is: "Subchat of Partial results in AI harness repos". It is only drawn in your browser.
 
-"Keep it with its main chat" in the menu of a side chat shows both names, to copy.
+To make it the real name, click the dots next to it there and choose **Rename**: "Subchat of Math study guide: Roots"
+fills itself in. Keep it, change it or undo it, then press Enter. Claude's new look can also **Move to section**.
+"⋯ > Its name in Claude's list" shows both names, to copy.
 
-If you have a classic Claude project (one without a "Project coordinator"), new side chats can start in it: List > "Keep
-them with their main chat" > "Use a classic project". The new projects are a conversation of their own and cannot hold chats.
+If you have a classic Claude project (one without a "Project coordinator"), new side chats can start in it: List >
+Options > "Start new ones in a project". The new projects are a conversation of their own and cannot hold chats.
 
 | Key | Does |
 |---|---|
@@ -70,11 +76,11 @@ them with their main chat" > "Use a classic project". The new projects are a con
 | Alt+M | Shows or hides the list (also in the toolbar popup) |
 | Alt+X | Closes or reopens them all |
 
-They also work while you type in a side chat. Change them under List > Hotkeys.
+They also work while you type in a side chat. Change them under List > Options > Hotkeys.
 
 ## When claude.ai changes
 
-List > "Check this page" shows what was found and what was not. Fix the line in `src/selectors.js`, then reload the
+List > Options > "Check this page" shows what was found and what was not. Fix the line in `src/selectors.js`, then reload the
 extension and the page. The date beside each entry says when it was last seen on the real site.
 
 If claude.ai ever refuses to load inside a frame, side chats open in small windows instead.
