@@ -36,7 +36,17 @@
     if (n.nodeType !== 1) return true;
     if (SKIP.has(tagOf(n)) || attr(n, 'contenteditable') === 'true') return true;
     if (attr(n, 'aria-hidden') === 'true' || (n.hasAttribute && n.hasAttribute('hidden'))) return true;
+    if (isClock(n)) return true;
     return hasClass(n, 'sr-only') || hasClass(n, 'visually-hidden');
+  }
+
+  // The page's own note of when a message came, e.g. "10:02 AM" or "just now" under it. Not a time in the text
+  // itself, which stands in a paragraph, a list or a table.
+  const CLOCK = /^(\d{1,2}:\d{2}(:\d{2})?(\s?[ap]\.?m\.?)?|just now|yesterday|\d+\s?(s|m|h|d|(sec|second|min|minute|hour|day)s?) ago)$/i;
+  function isClock(n) {
+    if (!['time', 'span', 'div'].includes(tagOf(n)) || tagOf(n.parentNode || {}) !== 'div') return false;
+    const inner = kids(n);
+    return inner.length === 1 && inner[0].nodeType === 3 && CLOCK.test(inner[0].nodeValue.trim());
   }
 
   // --- formulas ---------------------------------------------------------------------------------

@@ -51,7 +51,7 @@ test('a question opens a side chat beside the page, filled and not sent', async 
   await shot(main, '03-side-chat');
 
   const text = await boxText(algebra);
-  assert.match(text, /^Algebra: Why add that square\?/);
+  assert.match(text, /^Why add that square\?/);
   assert.equal(count(text, '\\left(\\frac{b}{2a}\\right)^2$ to both sides.'), 2, 'in the passage and in its section');
   assert.ok(text.includes('[2] Geometry') && !text.includes('## Calculus') && !text.includes('Claude responded'));
   assert.deepEqual(me.site.sent, []);
@@ -104,7 +104,7 @@ test('a side chat in a side chat, shown as a path', async () => {
   await select(algebra, 'The left side becomes a perfect square.');
   square = await asks(main, algebra, 'Why half of b?', { mode: 'answer' });
   const text = await boxText(square);
-  assert.match(text, /^Completing the square: Why half of b\?/);
+  assert.match(text, /^Why half of b\?/);
   assert.ok(text.includes('### Where the formula comes from') && !text.includes('Claude responded'));
   await me.sends(square);
   assert.deepEqual(await tabs(main), ['1 Algebra', '1.1 Completing the square *', '2 Geometry']);
@@ -358,11 +358,11 @@ test('an unsent question is stored with its edits, and does not leak into the ne
   const disc = await asks(main, main, 'What is it for?', { mode: 'passages' });
   await main.waitForTimeout(1500);
   const text = await boxText(disc);
-  assert.match(text, /^Algebra: What is it for\?/);
+  assert.match(text, /^What is it for\?/);
   assert.ok(!text.includes('EDITED') && !text.includes('Show one example'), text);
   await disc.locator('body').press('Alt+3');
   chain = await side(main, 'Show one example');
-  assert.match(await boxText(chain), /^EDITED Calculus: Show one example/);
+  assert.match(await boxText(chain), /^EDITED Show one example/);
 
   // A new chat of the person's own starts empty as well, and their own words stay.
   await main.evaluate(() => localStorage.setItem('draft:/new', 'My shopping list'));
@@ -384,7 +384,7 @@ test("a person's own draft in a new chat is kept, and the question goes below it
   await select(main, 'A quadratic has the form');
   const form = await asks(main, main, 'Why not a = 0?', { mode: 'passages' });
   await toast(main, 'below the text already there');
-  assert.match(await boxText(form), /^My own draft\n+Algebra: Why not a = 0\?/);
+  assert.match(await boxText(form), /^My own draft\n+Why not a = 0\?/);
   // Put away before it was sent: the draft is still the person's.
   await press(main, 'done');
   await main.waitForTimeout(1600);

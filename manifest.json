@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Rabbit Hole",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Ask side questions about chosen passages of a Claude answer, each in its own chat beside the page.",
   "minimum_chrome_version": "116",
   "permissions": ["storage"],

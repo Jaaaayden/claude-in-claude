@@ -8,13 +8,19 @@ const two = { text: 'Draw.', path: ['Geometry'], section: '## Geometry\n\nDraw.'
 test('one passage, on its own', () => {
   assert.equal(
     buildSeed({ subject: 'Algebra', question: ' Why? ', passages: [one], mode: 'passages', from: 'Guide' }),
-    'Algebra: Why?\n\nThis is about a passage of another chat, "Guide":\n\nAlgebra > Roots\n> Factor it.\n>\n> $x^2$'
+    'Why?\n\nFrom my chat "Guide", under "Algebra > Roots":\n\n> Factor it.\n>\n> $x^2$'
+  );
+  assert.match(buildSeed({ subject: 'My own name', question: 'Why?', passages: [one], mode: 'passages', from: 'Guide' }), /^My own name: Why\?/);
+  // A heading that was selected itself, seen by Jayden on 2026-12-29.
+  assert.equal(
+    buildSeed({ subject: 'Where Rankin\u2019s bound could go', question: 'summarize', passages: [{ text: '## Where Rankin\u2019s bound could go', path: ['Where Rankin\u2019s bound could go'] }], mode: 'passages', from: 'Partial results' }),
+    'summarize\n\nFrom my chat "Partial results":\n\n> ## Where Rankin\u2019s bound could go'
   );
 });
 
 test('several passages are numbered, each with its section', () => {
   const s = buildSeed({ subject: '', question: 'Compare', passages: [one, two], mode: 'sections' });
-  assert.match(s, /^Compare\n\nThis is about 2 passages of another chat:/);
+  assert.match(s, /^Compare\n\nFrom another chat:/);
   assert.match(s, /\[1\] Algebra > Roots\n> Factor it\./);
   assert.match(s, /\[2\] Geometry\n> Draw\./);
   assert.match(s, /## Algebra\n\nFactor it\.\n\n---\n\n## Geometry\n\nDraw\.$/);

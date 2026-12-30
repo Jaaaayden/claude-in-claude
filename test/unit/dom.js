@@ -20,10 +20,11 @@ function parse(html) {
   const stack = [top];
   for (const [, close, name, attrs, self, text] of html.matchAll(/<(\/?)([\w-]+)((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/g)) {
     const at = stack[stack.length - 1];
-    if (text) at.childNodes.push({ nodeType: 3, nodeValue: decode(text) });
+    if (text) at.childNodes.push({ nodeType: 3, nodeValue: decode(text), parentNode: at });
     else if (close) stack.pop();
     else {
       const el = element(name, Object.fromEntries([...attrs.matchAll(/([\w:-]+)(?:="([^"]*)")?/g)].map((m) => [m[1], decode(m[2] || '')])));
+      el.parentNode = at;
       at.childNodes.push(el);
       if (!self && !VOID.has(name)) stack.push(el);
     }

@@ -20,18 +20,23 @@
     return kept;
   }
 
+  const bare = (s) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
   // passages: [{ text, path: [headings], section, answer, chat }]
   // from: the chat's name. When passages come from several chats, each names its own (`chat`).
   // chat: for the mode 'chat', what cutChat returns.
   function buildSeed({ subject, question, passages, mode, from, chat }) {
     const q = (question || '').trim() || 'Please explain this.';
     const one = passages.length === 1;
-    const lines = [(subject ? subject.trim() + ': ' : '') + q];
+    // Nothing twice: a name that is also the heading or the passage itself, and a heading that is the passage.
+    const path = (p) => (p.path || []).filter((h) => bare(h) !== bare(p.text));
+    const named = subject && !passages.some((p) => [p.text, ...(p.path || [])].some((t) => bare(t) === bare(subject)));
+    const lines = [(named ? subject.trim() + ': ' : '') + q];
     const several = new Set(passages.map((p) => p.chat || from)).size > 1;
-    const source = several ? ' of other chats' : from ? ' of another chat, "' + from + '"' : ' of another chat';
-    lines.push(one ? 'This is about a passage' + source + ':' : 'This is about ' + passages.length + ' passages' + source + ':');
+    const under = one && path(passages[0]).length ? ', under "' + path(passages[0]).join(' > ') + '"' : '';
+    lines.push((several ? 'From other chats' : from ? 'From my chat "' + from + '"' : 'From another chat') + under + ':');
     passages.forEach((p, i) => {
-      const where = [several ? p.chat || from : '', ...(p.path || [])].filter(Boolean).join(' > ');
+      const where = one ? '' : [several ? p.chat || from : '', ...path(p)].filter(Boolean).join(' > ');
       const label = [one ? '' : '[' + (i + 1) + ']', where].filter(Boolean).join(' ');
       lines.push((label ? label + '\n' : '') + read.quoteLines(p.text));
     });

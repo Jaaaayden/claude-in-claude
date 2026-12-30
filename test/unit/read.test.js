@@ -31,6 +31,12 @@ test('lists, tables, code and quotes keep their shape', () => {
   );
 });
 
+test('when a message came is left out, a time in the text stays', () => {
+  const html = '<div><p>Meet at <b>10:02 AM</b>.</p><ul><li><span>9:30</span></li></ul><div><span>10:02 AM</span></div><div><span>just now</span></div><div><time>2 minutes ago</time></div></div>';
+  assert.equal(toText(parse(html)), 'Meet at 10:02 AM.\n\n- 9:30');
+  assert.equal(flatten(parse(html)).text.trim(), 'Meet at 10:02 AM. 9:30');
+});
+
 test('buttons, hidden labels and the message box are left out', () => {
   const html = '<h2 class="x sr-only">Claude responded</h2><p>Text</p><button>Copy</button><div contenteditable="true"><p>draft</p></div>';
   assert.equal(toText(parse(html)), 'Text');

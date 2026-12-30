@@ -162,7 +162,7 @@ test('if claude.ai refuses to load in a frame, the side chat opens in a window',
   await ui(main, 'textarea').press('Enter');
   const win = await opened;
   await win.waitForFunction(() => window.ready);
-  await waitBox(win, 'Algebra: Why add that square?');
+  await waitBox(win, 'Why add that square?');
   await ui(main, '.notice:has-text("window")').waitFor();
   await shot(main, '17-frames-refused');
   await me.sends(win);
