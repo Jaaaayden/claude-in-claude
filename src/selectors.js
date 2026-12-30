@@ -86,8 +86,8 @@
     listLink: {
       what: "Chats in Claude's own list (side chats get a line there)",
       absent: true,
-      verified: false,
-      seen: 'guess: any link to a chat, outside the messages',
+      verified: '2026-12-30',
+      seen: 'live: side chats in the sidebar get their line',
       css: ['a[href*="/chat/"], a[href*="/task/"], a[href*="/cowork/"]'],
     },
     darkMode: {
@@ -134,6 +134,9 @@
 
   // The first line of every answer, for screen readers only: "Claude responded: ..." (live, 2026-12-27).
   RH.HIDDEN_LEAD = /^\s*(?:Claude responded|You said)\b/i;
+
+  // The first words on the buttons of claude.ai's own bar on a selection (live, 2026-12-30, from screenshots).
+  RH.SELECTION_BAR = /^(Reply|Read aloud)\b/i;
 
   // The address of a saved chat, and of a new one.
   RH.CHAT_PATH = /^\/(?:chat|task|cowork|project\/[\w-]+\/chat)\/[\w-]{8,}/;

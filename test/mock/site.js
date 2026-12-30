@@ -46,6 +46,7 @@ header { height:48px; display:flex; align-items:center; justify-content:space-be
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 .tools button { font:12px system-ui; background:none; border:0; color:inherit; opacity:.6 }
 table { border-collapse:collapse } td,th { border:1px solid var(--line); padding:4px 12px }
+table.airy td, table.airy th { border:0; border-bottom:1px solid var(--line); padding:18px 40px 26px 0; text-align:left } table.airy { margin-bottom:30px } .chip a { color:inherit; font:12px system-ui; text-decoration:none; background:var(--side); border-radius:8px; padding:1px 7px } .foot { font:12px system-ui; opacity:.6; padding:4px 0 }
 pre { background:var(--side); padding:12px; border-radius:8px; font-size:13px; overflow:auto }
 #hello { text-align:center; margin:22vh 0 20px } #hello h1 { font-size:28px; font-weight:400; margin:0 }
 #corner { position:absolute; top:8px; right:12px } #corner button { width:32px; height:32px; border:0; background:none; color:inherit; font-size:18px }

@@ -49,6 +49,21 @@ const chats = {
   },
 };
 
+// An answer as claude.ai draws it since December 2026: cells with much air, links to sources, and the time
+// it came at its end, in wrappers of its own.
+const source = (label, href) => ` <span class="chip"><a href="${href}" target="_blank"><span>${label}</span></a></span>`;
+chats['ffff6666-harness'] = {
+  title: 'Partial results in AI harness repos',
+  messages: [{ role: 'user', html: p('Compare the repos.') }, {
+    role: 'assistant',
+    html: p('Here is how they compare.' + source('github.com', 'https://github.com/agenticsnz/unsorry')) +
+      '<table class="airy"><thead><tr><th>Project</th><th>Forks</th><th>Last push</th></tr></thead><tbody>' +
+      [['unsorry', '36', 'Jul 21'], ['LEAP', '35', 'Aug 17'], ['Archon', '3' + source('github.com', 'https://github.com/x/archon'), 'not found'], ['Horizon', '-', '-']].map((r) => '<tr>' + r.map((c) => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody></table>' +
+      p('For your harness, these star counts are too small to say much about quality.') + p('Use Archon as the reference for session journals.' + source('arxiv', 'https://arxiv.org/abs/2605.1')),
+    foot: '<div class="foot"><div><span><span>7:33 AM</span></span></div></div>',
+  }],
+};
+
 // A long answer with code and a formula. lines: its text as Markdown, without the empty lines.
 const code = ['def slope(f, x, h=1e-6):', '    if h == 0:', '        raise ValueError("h  is  zero")', '    return (f(x + h) - f(x)) / h  # a < b && c > d'];
 const formula = 'f\'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}';

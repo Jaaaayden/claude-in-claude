@@ -97,6 +97,7 @@ function row(i) {
     ? '<div class="bubble" data-testid="user-message"></div>'
     : '<div data-testid="assistant-message" class="font-claude-response"><h2 class="lead"></h2><div class="md"></div></div><div class="tools"><button>Copy</button><button>Retry</button></div>';
   el.querySelector('.bubble, .md').innerHTML = m.html;
+  if (m.foot) el.firstElementChild.insertAdjacentHTML('beforeend', m.foot);
   if (m.role !== 'user') {
     el.querySelector('.lead').textContent = 'Claude responded: ' + el.querySelector('.md').textContent.slice(0, 60);
     el.firstElementChild.dataset.isStreaming = String(!!m.writing);
@@ -162,7 +163,7 @@ async function open(id, stream) {
 // The page's own selection popup.
 addEventListener('mouseup', () => setTimeout(() => {
   const s = getSelection();
-  const show = !s.isCollapsed && list.contains(s.anchorNode);
+  const show = !flags.noBar && !s.isCollapsed && list.contains(s.anchorNode);
   $('#reply').hidden = !show;
   if (flags.floats) $('#reply').innerHTML = '<span>Reply</span> &nbsp; | &nbsp; <span>Read aloud</span>';
   if (show) {
