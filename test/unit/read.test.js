@@ -48,12 +48,16 @@ test('the note of when a message came is left out, however the page wraps it and
   assert.equal(read('<div><span>7:33</span> <span>AM</span></div>'), 'Use Archon.\n\nCopy its list.', 'in two pieces');
   // The same note as a last paragraph of the text itself, only with a look of its own.
   assert.equal(toText(parse('<div>' + text + '<p class="small">7:33 AM</p></div>')), 'Use Archon.\n\nCopy its list.');
+  // Even one that looks like any other line: an answer does not end in a lone clock time.
+  for (const when of ['7:33 AM', '7:33\u202fAM', '19:33']) assert.equal(toText(parse(`<div>${text}<p>${when}</p></div>`)), 'Use Archon.\n\nCopy its list.', when);
 });
 
 test('a time the answer gives stays', () => {
   for (const [html, want] of [
     ['<div><p>7:33 AM</p></div>', '7:33 AM'],
     ['<div><p>When does it leave?</p><p>7:33 AM</p></div>', 'When does it leave?\n\n7:33 AM'],
+    ['<div><p>The next train leaves at:</p><p>7:33 AM</p></div>', 'The next train leaves at:\n\n7:33 AM'],
+    ['<div><p>7:33 AM</p><p>It rained.</p></div>', '7:33 AM\n\nIt rained.'],
     ['<div><p class="body">It leaves at:</p><p class="body">Yesterday</p></div>', 'It leaves at:\n\nYesterday'],
     ['<div><div><p>It leaves at <span>7:33 AM</span></p></div></div>', 'It leaves at 7:33 AM'],
     ['<div><div><p>Trains:</p><ul><li>7:33 AM</li><li>8:10 AM</li></ul></div></div>', 'Trains:\n\n- 7:33 AM\n- 8:10 AM'],

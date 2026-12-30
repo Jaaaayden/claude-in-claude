@@ -200,6 +200,7 @@
     '\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s?[ap]\\.?m\\.?)?', '\\d{1,2}\\s?[ap]m', 'today', 'yesterday', 'just now', '(?:last )?(?:mon|tues?|wed|thu|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)',
     MONTH + '\\s\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s\\d{4})?', '\\d{1,2}\\.?\\s' + MONTH + '(?:\\s\\d{4})?', '\\d{1,4}[/.-]\\d{1,2}[/.-]\\d{2,4}', '\\d+\\s?(?:s|m|h|d|(?:sec|second|min|minute|hr|hour|day|week|month)s?) ago',
   ].join('|') + ')';
+  const LONE = /^\d{1,2}:\d{2}(:\d{2})?(\s?[ap]\.?m\.?)?$/i;
   const WHEN = new RegExp('^' + WHEN_PART + '(?:(?:,|\\s?[\u00b7\u2022|]|\\sat|\\son)?\\s' + WHEN_PART + '){0,3}$', 'i');
 
   // The page's note of when a message came stands at one end of it, outside its text, however it is wrapped. A
@@ -219,18 +220,20 @@
       for (let i = 0; i < 4; i++) {
         let note = null; // the largest element that says when, and nothing else
         for (let n = leaf(root, last); n && n !== root && says(n).length <= 48; n = n.parentNode) if (n.nodeType === 1 && WHEN.test(says(n))) note = n;
-        if (!note || !isApart(note, root)) break;
+        if (!note || !isApart(note, root, last)) break;
         omit.add(note);
       }
     }
   }
-  function isApart(n, root) {
+  function isApart(n, root, last) {
     const tag = tagOf(n);
     if (within(n, root, (p) => TEXT.has(tagOf(p))) || (TEXT.has(tag) && tag !== 'p') || find(n, (x) => /^(li|td|th|pre|code|h[1-6])$/.test(tagOf(x)))) return false;
     const others = kids(n.parentNode).filter((c) => c !== n && says(c));
     if (!others.length) return false; // all there is
     if (!BLOCK.has(tag)) return others.every((c) => BLOCK.has(tagOf(c))); // else it is part of a line
     if (tag !== 'p') return true;
+    // An answer does not end in a clock time on a line of its own, unless the line before leads up to it.
+    if (last && LONE.test(says(n)) && !/[:?]$/.test(says(others[others.length - 1]))) return true;
     // A paragraph beside other text is a line of it, unless it alone looks different.
     const text = others.filter((c) => TEXT.has(tagOf(c)));
     const same = text.filter((c) => tagOf(c) === 'p');
