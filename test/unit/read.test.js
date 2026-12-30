@@ -37,6 +37,52 @@ test('when a message came is left out, a time in the text stays', () => {
   assert.equal(flatten(parse(html)).text.trim(), 'Meet at 10:02 AM. 9:30');
 });
 
+test('the note of when a message came is left out, however the page wraps it and words it', () => {
+  const text = '<p class="body">Use Archon.</p><p class="body">Copy its list.</p>';
+  const read = (note) => toText(parse('<div><div class="md">' + text + '</div>' + note + '</div>'));
+  for (const when of ['7:33 AM', '7:33\u202fAM', '19:33', 'Yesterday', 'Yesterday at 7:33 AM', 'Today, 7:33 AM', 'Dec 29', 'December 29, 2026', '29 Dec 2026', 'Mon, Dec 29 \u00b7 7:33 AM', 'Monday', '12/29/2026', '2 hours ago', '5m ago', 'just now']) {
+    for (const wrap of [(t) => `<span>${t}</span>`, (t) => `<div><span><span>${t}</span></span></div>`, (t) => `<p class="small">${t}</p>`, (t) => `<div><p>${t}</p></div>`, (t) => `<footer><div><time>${t}</time></div><button>Copy</button></footer>`]) {
+      assert.equal(read(wrap(when)), 'Use Archon.\n\nCopy its list.', wrap(when));
+    }
+  }
+  assert.equal(read('<div><span>7:33</span> <span>AM</span></div>'), 'Use Archon.\n\nCopy its list.', 'in two pieces');
+  // The same note as a last paragraph of the text itself, only with a look of its own.
+  assert.equal(toText(parse('<div>' + text + '<p class="small">7:33 AM</p></div>')), 'Use Archon.\n\nCopy its list.');
+});
+
+test('a time the answer gives stays', () => {
+  for (const [html, want] of [
+    ['<div><p>7:33 AM</p></div>', '7:33 AM'],
+    ['<div><p>When does it leave?</p><p>7:33 AM</p></div>', 'When does it leave?\n\n7:33 AM'],
+    ['<div><p class="body">It leaves at:</p><p class="body">Yesterday</p></div>', 'It leaves at:\n\nYesterday'],
+    ['<div><div><p>It leaves at <span>7:33 AM</span></p></div></div>', 'It leaves at 7:33 AM'],
+    ['<div><div><p>Trains:</p><ul><li>7:33 AM</li><li>8:10 AM</li></ul></div></div>', 'Trains:\n\n- 7:33 AM\n- 8:10 AM'],
+    ['<div><div><table><tr><th>Last push</th></tr><tr><td>Jul 21</td></tr></table></div></div>', '| Last push |\n| --- |\n| Jul 21 |'],
+    ['<div><h2>Yesterday</h2><p>It rained.</p></div>', '## Yesterday\n\nIt rained.'],
+    ['<div><div>The train is at <span>7:33 AM</span></div></div>', 'The train is at 7:33 AM'],
+    ['<div><div><p>One.</p></div><div><p>See you at noon on Monday</p></div></div>', 'One.\n\nSee you at noon on Monday'],
+  ]) assert.equal(toText(parse(html)), want);
+});
+
+test('source links behind a sentence or in a cell are left out, links in a sentence stay', () => {
+  const chip = (label, href) => ` <span class="chip"><a href="${href}"><span>${label}</span></a></span>`;
+  const git = chip('github.com', 'https://github.com/agenticsnz/unsorry');
+  const arxiv = chip('arxiv', 'https://arxiv.org/abs/2605.1');
+  for (const [html, want] of [
+    [`<p>Use <code>agenticsnz/unsorry</code> instead.${git}</p>`, 'Use `agenticsnz/unsorry` instead.'],
+    [`<p>It grew in June.${git}${arxiv} Then it stopped.${arxiv}</p>`, 'It grew in June. Then it stopped.'],
+    [`<p>It grew.${chip('github.com +2', 'https://www.github.com/a/b')}</p>`, 'It grew.'],
+    [`<table><tr><th>Forks</th></tr><tr><td>3${git}</td></tr></table>`, '| Forks |\n| --- |\n| 3 |'],
+    [`<ul><li>repairs often split them${arxiv}</li></ul>`, '- repairs often split them'],
+    ['<p>The code is on <a href="https://github.com/a/b">github.com</a> and on GitLab.</p>', 'The code is on github.com and on GitLab.'],
+    ['<p>The code is on <a href="https://github.com/a/b">github.com</a>.</p>', 'The code is on github.com.'],
+    ['<p>Read this. <a href="https://github.com/a/b">The repository</a> has it.</p>', 'Read this. The repository has it.'],
+    [`<table><tr><th>Host</th></tr><tr><td>${git}</td></tr></table>`, '| Host |\n| --- |\n| github.com |'],
+  ]) assert.equal(toText(parse(html)), want);
+  // Finding a passage again still sees all of it, as in what was stored before.
+  assert.equal(flatten(parse(`<p>Use it.${git}</p>`)).text.trim(), 'Use it. github.com');
+});
+
 test('buttons, hidden labels and the message box are left out', () => {
   const html = '<h2 class="x sr-only">Claude responded</h2><p>Text</p><button>Copy</button><div contenteditable="true"><p>draft</p></div>';
   assert.equal(toText(parse(html)), 'Text');
