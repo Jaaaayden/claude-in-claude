@@ -777,8 +777,11 @@
     project: () => project,
     projectHere,
     showProject: (from) => cards.showProject(from),
-    showGroup(id) {
-      cards.showGroup({ id, title: tree.nodes[id].title || nameOf(id), name: listName(id), main: mainName(id) });
+    // id null: the one in use, or the first that was sent.
+    showGroup(id, from = 'more') {
+      id = [id, active, ...chats().map((c) => c.id)].find((x) => x && tree.nodes[x]?.parent && tree.nodes[x].url);
+      if (!id) return;
+      cards.showGroup({ id, from, title: tree.nodes[id].title || nameOf(id), name: listName(id), main: mainName(id) });
     },
     useProject,
     turnProject: (on) => useProject(project.id, project.name, on),
@@ -1331,7 +1334,7 @@
     const main = page.rawTitle();
     if (lines.tree !== tree || lines.main !== main) {
       const of = new Map();
-      for (const n of Object.values(tree.nodes)) if (n.parent && n.url) of.set(RH.chatId(RH.chatKey(n.url, RH.CHAT_PATH)), RH.ofMain(mainName(n.id)));
+      for (const n of Object.values(tree.nodes)) if (n.parent && n.url) of.set(RH.chatId(RH.chatKey(n.url, RH.CHAT_PATH)), RH.shortMain(mainName(n.id)));
       lines = { tree, main, of };
     }
     return lines.of.get(chat) || null;

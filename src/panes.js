@@ -282,7 +282,7 @@
               [['done', 'Mark as done', '', () => act.understood(id), 'Closes it and ticks it off. You can open it again.']],
               [s.others && ['link', 'Add from another side chat', s.keys.link, () => act.link(id), 'Its passages or its latest answer, e.g. from Geometry into Algebra'],
                 shown.length > 1 && ['only', 'Show only this one', '', () => act.only(id)],
-                c.url && ['group', 'Its name in Claude\u2019s list', '', () => act.showGroup(id), 'e.g. \u201cSubchat of Algebra: Roots\u201d'],
+                c.url && ['group', 'Group in Claude\u2019s list', '', () => act.showGroup(id), 'A section for each main chat, or a name such as \u201cSubchat of Algebra: Roots\u201d'],
                 !s.popped.has(id) && ['pop', 'Open in its own window', '', () => act.popOut(id)],
                 s.few && ['list', 'All side chats', s.keys.map, () => act.toggleList()]],
               [['remove', 'Remove from the list', '', () => act.remove(id), 'The chat itself stays on claude.ai']],

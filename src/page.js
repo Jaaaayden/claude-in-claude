@@ -119,14 +119,14 @@ body > * { max-width: 100% !important; }` : '');
   const chatTitle = () => document.title.replace(RH.TITLE_SUFFIX, '').trim() || 'Chat';
 
   // --- the page's own list of chats -------------------------------------------------------------
-  // A side chat gets a line there that says whose it is, e.g. "Subchat of Math study guide". Display only:
+  // A side chat gets a line there that says whose it is, small and faint: "↳ Math study guide". Display only:
   // an attribute and a style, so the name and the page's own nodes stay as they are. Where a second line has
-  // no room, "Subchat" stands before the name.
+  // no room, just the arrow stands before the name.
   const TAG = 'data-rh-of';
   const TAGS = `[${TAG}] { line-height: 1.25 !important; }
-[${TAG}]::after { content: attr(${TAG}); display: block; font-size: 11px; line-height: 13px; font-weight: 400; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[${TAG}]::after { content: "\\21b3\\00a0" attr(${TAG}); display: block; font-size: 10px; line-height: 12px; font-weight: 400; opacity: .5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [${TAG}][data-rh-way="in"]::after { content: none; }
-[${TAG}][data-rh-way="in"]::before { content: "Subchat \\00b7\\00a0"; opacity: .7; }`;
+[${TAG}][data-rh-way="in"]::before { content: "\\21b3\\00a0"; opacity: .5; }`;
   let tags = null;
   const tagged = new Set();
   // The element that holds the name in that link, or beside it when the link itself is empty.
@@ -235,7 +235,7 @@ body > * { max-width: 100% !important; }` : '');
       const lang = ((pre.querySelector('code') || pre).className.match(/language-([\w+#-]+)/) || [])[1];
       return RH.fenceCode(range.toString(), lang);
     }
-    return RH.toText(range.cloneContents(), null, role === 'user');
+    return RH.toText(range.cloneContents(), null, role === 'user') || range.toString().trim(); // only a source, say
   }
 
   // Everything kept about a passage: how to find it again, its text, and the text around it.

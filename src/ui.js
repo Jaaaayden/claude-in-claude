@@ -339,19 +339,19 @@
     }
 
     // --- a side chat in Claude's own list ---
-    // chat: { id, title, name, main }
+    // chat: { id, title, name, main, from }. from: see anchor() in panel.js.
     function showGroup(chat) {
       const copy = (text, what) => {
         const b = h('button', { 'data-do': 'copy-' + what, 'aria-label': 'Copy \u201c' + text + '\u201d', onclick: async () => (b.textContent = (await RH.page.copy(text)) ? 'Copied' : 'Could not copy') }, 'Copy');
         return b;
       };
       const way = (label, note, text, what) => h('li', {}, h('div', {}, h('b', {}, label), note, h('div', { class: 'paste' }, h('q', { class: 'grow' }, text), copy(text, what))));
-      openCard('group', 'Its name in Claude\u2019s list', h('div', { class: 'body' },
+      openCard('group', 'Group in Claude\u2019s list', h('div', { class: 'body' },
         h('p', {}, 'Click the dots next to \u201c', chat.title, '\u201d there, then:'),
         h('ul', { class: 'steps' },
-          way('Rename', ': this fills itself in', chat.name, 'name'),
-          way('Move to section', ', if you have it, e.g.', chat.main || 'Side chats', 'main'))), null, null, () => act.anchor('more', chat.id));
-      cardSlot.querySelector('[data-do=copy-name]').focus();
+          way('Move to section', ', one for this main chat:', chat.main || 'Side chats', 'main'),
+          way('Rename', ', if there are no sections. This fills itself in:', chat.name, 'name'))), null, null, () => act.anchor(chat.from, chat.id));
+      cardSlot.querySelector('[data-do=copy-main]').focus();
     }
 
     // --- the project for new side chats ---

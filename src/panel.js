@@ -272,13 +272,14 @@
     const rowsBox = h('div', { class: 'rows', role: 'tree', 'aria-label': 'Side chats' });
     const scope = h('div', { class: 'scope', role: 'group', 'aria-label': 'Which side chats' });
     const projectButton = h('button', { class: 'plain where', 'data-do': 'project', onclick: () => act.showProject('project') });
+    const groupButton = h('button', { class: 'plain where', 'data-do': 'group', title: 'Keeps side chats with their main chat in Claude\u2019s own list', onclick: () => act.showGroup(null, 'group') }, 'Group in Claude\u2019s list');
     const optionsButton = h('button', { class: 'plain', 'data-do': 'options', 'aria-haspopup': 'menu', onclick: () => menu.open(optionsButton, 'options', 'list', [
       [['few', state.few ? 'Show all buttons' : 'Show fewer buttons', '', () => act.setFew(!state.few), '', state.few ? 'e.g. Pick, Source and Use in main chat' : 'The rest moves into the \u22ef menus']],
       [['keys', 'Hotkeys', '', () => act.showKeys()],
         !(state.project && state.project.on) && ['project', 'Start new ones in a project', '', () => act.showProject('options')],
         ['check', 'Check this page', '', () => act.showCheck(), 'What Rabbit Hole finds on it']],
     ], { label: 'Options' }) }, 'Options');
-    list.append(h('div', { class: 'top' }, scope, search), rowsBox, h('div', { class: 'foot' }, projectButton, h('span', { class: 'grow' }), optionsButton));
+    list.append(h('div', { class: 'top' }, scope, search), rowsBox, h('div', { class: 'foot' }, projectButton, groupButton, h('span', { class: 'grow' }), optionsButton));
 
     let scopeWas = null;
     const groupsNow = () => (state.all ? state.groups : state.chats.length ? [{ chat: null, rows: state.chats }] : []);
@@ -290,6 +291,7 @@
       if (!rows.some((r) => r.id === picked)) picked = (rows.find((r) => r.id === s.active) || rows[0] || {}).id || null;
       search.hidden = !s.all;
       projectButton.hidden = !(s.project && s.project.on);
+      groupButton.hidden = !projectButton.hidden || !s.chats.some((c) => c.url);
       if (!projectButton.hidden) projectButton.textContent = 'New ones start in ' + RH.projectLabel(s.project);
       if (search.value !== s.query) search.value = s.query;
       redraw(scope, () => [['This conversation', false], ['All conversations', true]].map(([label, all]) =>
@@ -398,12 +400,12 @@
       covers: () => shown && !!size.dim, // the chat behind cannot be used
       focusTab: () => (tabs.querySelector('[aria-current=true]') || closeButton).focus(),
       about: () => size.side + ' ' + size.width + ' x' + size.cols,
-      // The button a card belongs to: 'options' or 'project' in the list, 'count', 'into' or 'ask' in the row of
+      // The button a card belongs to: 'options', 'project' or 'group' in the list, 'count', 'into' or 'ask' in the row of
       // picked passages, else the menu button of side chat `id`. What is not on show gives way to the button
       // for the list.
       anchor(what, id) {
         if (!shown) return null;
-        const at = { options: optionsButton, project: projectButton, count: strip.querySelector('.count'), into: strip.querySelector('[data-do=into]'), ask: strip.querySelector('[data-do=ask]') }[what] || panes.headButton(id, 'more');
+        const at = { options: optionsButton, project: projectButton, group: groupButton, count: strip.querySelector('.count'), into: strip.querySelector('[data-do=into]'), ask: strip.querySelector('[data-do=ask]') }[what] || panes.headButton(id, 'more');
         const on = [at, listButton, panes.headButton(state && state.active, 'more')].find((x) => x && x.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true }));
         return on ? on.getBoundingClientRect() : null;
       },
