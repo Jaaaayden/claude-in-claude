@@ -53,12 +53,12 @@ the text for you.
 
 ### In Claude's own list
 
-Claude names a side chat by itself, e.g. "Popularity of AI harness repos". While Rabbit Hole is on, a line under that
-name says whose it is: "Subchat of Partial results in AI harness repos". It is only drawn in your browser.
+Claude names a side chat by itself, e.g. "Popularity of AI harness repos". While Rabbit Hole is on, a small
+line under that name says whose it is: "↳ Partial results in AI harness repos". It is only drawn in your browser.
 
-To make it the real name, click the dots next to it there and choose **Rename**: "Subchat of Math study guide: Roots"
-fills itself in. Keep it, change it or undo it, then press Enter. Claude's new look can also **Move to section**.
-"⋯ > Its name in Claude's list" shows both names, to copy.
+To group them there, click the dots next to one and choose **Move to section**: one section for each main chat. Without
+sections choose **Rename**: "Subchat of Math study guide: Roots" fills itself in. Keep it, change it or undo it, then
+press Enter. "Group in Claude's list", in our list and in the "⋯" of a side chat, shows both names, to copy.
 
 If you have a classic Claude project (one without a "Project coordinator"), new side chats can start in it: List >
 Options > "Start new ones in a project". The new projects are a conversation of their own and cannot hold chats.
