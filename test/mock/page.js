@@ -9,7 +9,7 @@ import { Schema } from 'prosemirror-model';
 import { keymap } from 'prosemirror-keymap';
 import { baseKeymap } from 'prosemirror-commands';
 
-const flags = window.MOCK; // { noBox, dark, wipeBox, draft, slow, deny, project }
+const flags = window.MOCK; // { floats, noBox, dark, wipeBox, draft, slow, deny, project }
 const idNow = () => (location.pathname.match(/\/chat\/([\w-]+)/) || [])[1] || null; // also /project/<id>/chat/<id>
 const $ = (s) => document.querySelector(s);
 const list = $('#list');
@@ -164,11 +164,14 @@ addEventListener('mouseup', () => setTimeout(() => {
   const s = getSelection();
   const show = !s.isCollapsed && list.contains(s.anchorNode);
   $('#reply').hidden = !show;
+  if (flags.floats) $('#reply').innerHTML = '<span>Reply</span> &nbsp; | &nbsp; <span>Read aloud</span>';
   if (show) {
     const r = s.getRangeAt(0).getBoundingClientRect();
     $('#reply').style.cssText = `left:${r.left}px;top:${r.top - 38}px`;
   }
 }));
+// The arrow that scrolls to the end, over the text.
+if (flags.floats) list.addEventListener('scroll', () => ($('#down').hidden = list.scrollTop > list.scrollHeight - list.clientHeight - 40));
 document.addEventListener('selectionchange', () => getSelection().isCollapsed && ($('#reply').hidden = true));
 
 // The real page has its own shortcuts, and typing anywhere moves to the message box.
