@@ -120,3 +120,26 @@ test('hotkeys set in version 0.1 win over new defaults', () => {
   assert.equal(actionFor('Alt+W', now).id, 'map');
   assert.deepEqual(mergeKeys(undefined), defaultKeys());
 });
+
+test('a card stands at its button, inside the area, on the side with room', () => {
+  const { placeBy } = require('../../src/lib/place.js');
+  const area = { left: 800, top: 8, right: 1272, bottom: 852 };
+  const at = (left, top) => ({ left, top, right: left + 60, bottom: top + 28 });
+  const size = { width: 360, height: 300 };
+  // The dots of a side chat, top right: under them, lined up on the right.
+  assert.deepEqual(placeBy(at(1190, 50), size, area), { left: 890, top: 84, width: 360, height: 300, origin: '100% 0' });
+  // Options, bottom right: over it.
+  assert.deepEqual(placeBy(at(1200, 810), size, area), { left: 900, top: 504, width: 360, height: 300, origin: '100% 100%' });
+  // The count of picked passages, top left: no room to its left.
+  assert.equal(placeBy(at(810, 50), size, area).left, 810);
+  // Text keeps the left edge.
+  assert.equal(placeBy(at(1190, 50), size, area, 6, true).left, 912);
+  // Too tall for either side, but one has enough to scroll in.
+  assert.deepEqual((({ top, height }) => [top, height])(placeBy(at(1190, 200), { width: 360, height: 900 }, area)), [234, 618]);
+  // Hardly any room: over the button rather than a sliver.
+  const low = { left: 0, top: 8, right: 400, bottom: 300 };
+  const c = placeBy(at(100, 140), { width: 360, height: 280 }, low);
+  assert.ok(c.top >= 8 && c.top + c.height <= 300 && c.height === 280);
+  // Narrower than the card.
+  assert.equal(placeBy(at(10, 20), size, { left: 8, top: 8, right: 300, bottom: 600 }).width, 292);
+});
