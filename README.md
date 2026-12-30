@@ -1,4 +1,7 @@
-# Rabbit Hole
+# Claude in Claude
+
+A Chrome extension for claude.ai: real Claude side chats beside your Claude chat. It is called Rabbit Hole in the browser.
+Not made or endorsed by Anthropic.
 
 Pick lines from a Claude answer, ask about them in a side chat beside the page, and jump back and forth.
 Example: from one study guide, open a side chat for algebra and one for geometry, then put each away once it makes sense.
@@ -85,8 +88,7 @@ If claude.ai ever refuses to load inside a frame, side chats open in small windo
 ## Limits
 
 - Text only: images and files are not carried along.
-- Side chats are chats of your account, so Claude lists them. Whether it also lists those of a project in Recents was not
-  checked: one user report of June 2026 says so.
+- Side chats are chats of your account, so Claude lists them.
 - The project page was never seen by this code's author. What it expects there is `projectBox` in `src/selectors.js`.
 - The side chats on show stay loaded, and at least three; an older one loads again when you open it.
 - A passage that changed, or that appears twice, is reported and not jumped to.
