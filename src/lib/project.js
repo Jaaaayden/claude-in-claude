@@ -1,5 +1,8 @@
-// The one Claude project that new side chats start in, so that they stay together.
-//   stored as `project`: { id, name, on }   name: '' while it is not known
+// The Claude project that new side chats start in, so that they stay together.
+//   stored as `projectEach`: false when turned off. Otherwise each main chat gets a project of its own:
+//     `project` on that chat's node in the tree: { id, name }, or { off: true } for normal chats there.
+//     Rabbit Hole opens the page for a new project and fills in the name. The person presses Create.
+//   stored as `project`: { id, name, on }   one for all, used while projectEach is off. name: '' while it is not known
 //   stored as `projectTip`: true once the offer was made, so it is made once
 (function (root, make) {
   const api = make();
@@ -23,6 +26,7 @@
     if (!m) return null;
     return /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(m[1]) ? m[1].toLowerCase() : m[1]; // two spellings, one project
   }
+  const CREATE_URL = ORIGIN + '/projects/create';
   const projectUrl = (id) => ORIGIN + '/project/' + id;
 
   // Is this address that project's own page, and not one of its chats?
@@ -38,5 +42,15 @@
   // Where a side chat that was never sent starts. plain: its project could not be used.
   const startUrl = (project, node, fresh) => (project && project.on && !(node && node.plain) ? projectUrl(project.id) : fresh);
 
-  return { projectId, projectUrl, onProject, projectName, projectLabel: quoted, startUrl };
+  // Its project: { id, name }, null for normal chats, or 'new' when one is still to be made. top: the main chat's node.
+  function homeOf(top, shared, each) {
+    if (!each) return shared && shared.on ? shared : null;
+    const own = top && top.project;
+    return !own ? 'new' : own.off ? null : own;
+  }
+
+  // A name for the project of a main chat: its title, or else the first of these that says something.
+  const nameFor = (title, suffix, ...others) => projectName(title, suffix) || others.map((x) => projectName(x)).find(Boolean) || 'Side chats';
+
+  return { CREATE_URL, homeOf, nameFor, projectId, projectUrl, onProject, projectName, projectLabel: quoted, startUrl };
 });

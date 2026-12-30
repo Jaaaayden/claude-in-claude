@@ -276,7 +276,7 @@
       const rows = rowsNow();
       if (!rows.some((r) => r.id === picked)) picked = (rows.find((r) => r.id === s.active) || rows[0] || {}).id || null;
       search.hidden = !s.all;
-      projectButton.textContent = s.project && s.project.on ? 'New ones start in ' + RH.projectLabel(s.project) : 'Keep them in one project';
+      projectButton.textContent = s.home === 'new' ? 'New ones get a project' : s.home ? 'New ones start in ' + RH.projectLabel(s.home) : 'New ones are normal chats';
       if (search.value !== s.query) search.value = s.query;
       redraw(scope, () => [['This conversation', false], ['All conversations', true]].map(([label, all]) =>
         h('button', { 'data-key': label, 'aria-pressed': String(s.all === all), onclick: () => act.showAll(all) }, label)));
@@ -375,7 +375,7 @@
 
     return {
       el, open, close, render, setPanes, canHold, key, focusList, setWidth, check, setStacked, refocus, setSizes: panes.setSizes,
-      addFrame: panes.addFrame, dropFrame: panes.dropFrame, say: panes.say, paneRect: panes.rect, closeMenu: panes.closeMenu, askUse: panes.askUse,
+      addFrame: panes.addFrame, dropFrame: panes.dropFrame, say: panes.say, tip: panes.tip, paneRect: panes.rect, closeMenu: panes.closeMenu, askUse: panes.askUse,
       setColumn: (width) => (wanted = width),
       isOpen: () => shown,
       menuRect: () => panes.menuEl()?.getBoundingClientRect() || null,

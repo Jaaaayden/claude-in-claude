@@ -19,6 +19,11 @@ const project = (p) => p.gone ? '<div id="project"><h1>Page not found</h1></div>
 <label>Instructions <textarea id="instructions"></textarea></label><div class="files" contenteditable="true">Add text to the files</div>
 <ul><li><a href="/chat/aaaa1111-study-guide">Math study guide</a></li><li><a href="/chat/cccc3333-trip-plan">Trip plan</a></li></ul></div>`;
 
+// create: 'form' its field has a name we know, 'odd' it has not. go: 'load' or 'push', how the new project opens.
+const maker = (create) => `<div id="project"><h1>Create a project</h1>
+<label>What are you working on? ${create === 'odd' ? '<span id="pname" contenteditable="true" class="odd"></span>' : '<input id="pname" name="name" type="text">'}</label>
+<label>What do you want to achieve? <textarea id="about"></textarea></label><button id="make">Create project</button></div>`;
+
 const html = (flags) => `<!doctype html><html lang="en"${flags.dark ? ' data-mode="dark"' : ''}><head><meta charset="utf-8"><title>Claude</title>
 <link rel="stylesheet" href="/mock/lib/katex/dist/katex.min.css">
 <script nonce="m">window.MOCK = ${JSON.stringify(flags)}</script>
@@ -47,6 +52,7 @@ header { height:48px; display:flex; align-items:center; justify-content:space-be
 .tools button { font:12px system-ui; background:none; border:0; color:inherit; opacity:.6 }
 table { border-collapse:collapse } td,th { border:1px solid var(--line); padding:4px 12px }
 pre { background:var(--side); padding:12px; border-radius:8px; font-size:13px; overflow:auto }
+.odd { display:inline-block; min-width:160px; min-height:24px; border:1px solid var(--line) }
 #hello { text-align:center; margin:22vh 0 20px } #hello h1 { font-size:28px; font-weight:400; margin:0 }
 #corner { position:absolute; top:8px; right:12px } #corner button { width:32px; height:32px; border:0; background:none; color:inherit; font-size:18px }
 #snow { position:fixed; inset:0; width:100%; height:100%; pointer-events:none }
@@ -62,17 +68,17 @@ ${flags.fixed ? 'body { display:block } #app { position:fixed; inset:0; width:10
 <aside><nav aria-label="Sidebar"><b>Claude (mock)</b><a href="/new">New chat</a><a href="/chat/aaaa1111-study-guide">Math study guide</a><a href="/chat/cccc3333-trip-plan">Trip plan</a></nav></aside>
 <main><header><button id="opener" data-testid="sidebar-compact-trigger" aria-label="Open sidebar">&#9776;</button><span id="title" data-testid="chat-title-menu"></span><button data-testid="side-panel-toggle" id="pane">Panel</button></header>
 <div id="corner" class="home" hidden><button aria-label="Snow">&#10052;</button><button aria-label="Incognito">&#9786;</button></div>
-${flags.project && !flags.project.chat ? project(flags.project) : '<div id="hello" class="home" hidden><h1>Hey there, person</h1></div>'}<canvas id="snow" class="home" hidden></canvas>
+${flags.create ? maker(flags.create) : flags.project && !flags.project.chat ? project(flags.project) : '<div id="hello" class="home" hidden><h1>Hey there, person</h1></div>'}<canvas id="snow" class="home" hidden></canvas>
 <div id="list"><div id="rows"></div></div>
 <div id="recent" class="home" hidden><div><span>Recent artifacts</span><a href="/new">View all</a></div><div><a href="/new">Japan trip guide</a><a href="/new">Error analysis review</a></div></div>
 ${flags.notice ? '<div id="limit">You are close to your limit. It resets at 3 pm.</div>' : ''}
-${flags.noBox ? '' : '<fieldset><div id="box"></div><div id="tools"><button id="model" data-testid="model-selector-dropdown" aria-haspopup="menu"></button><button id="send" hidden data-testid="chat-input-send" aria-label="Send message">&#8593;</button></div></fieldset><div id="menu" role="menu" hidden></div>'}
+${flags.noBox ? '' : `<fieldset${flags.create ? ' hidden' : ''}>` + '<div id="box"></div><div id="tools"><button id="model" data-testid="model-selector-dropdown" aria-haspopup="menu"></button><button id="send" hidden data-testid="chat-input-send" aria-label="Send message">&#8593;</button></div></fieldset><div id="menu" role="menu" hidden></div>'}
 <button id="reply" hidden>Reply</button></main><section id="artifact" hidden>An artifact opens here, in claude.ai's own panel.</section>${flags.fixed ? '</div>' : ''}
 <script type="module" src="/mock/page.js"></script></body></html>`;
 
 function makeSite() {
   // projects: id -> { name, noBox, gone, inside }. inside: its chats keep the project in their address.
-  const site = { sent: [], models: [], requests: [], flags: {}, projects: {}, inProject: {}, chats: structuredClone(chats) };
+  const site = { sent: [], models: [], requests: [], flags: {}, projects: {}, inProject: {}, chats: structuredClone(chats), made: [] };
   let n = 0;
   const json = (route, body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -93,6 +99,12 @@ function makeSite() {
       chat.messages.push({ role: 'user', html: '<p>' + safe + '</p>' }, { role: 'assistant', html: answer(text) });
       return json(route, { id: key });
     }
+    if (url.pathname === '/mock/project') {
+      const id = '0190aaaa-bbbb-7ccc-8ddd-00000000000' + (site.made.length + 1);
+      site.made.push(JSON.parse(req.postData()).name);
+      site.projects[id] = { name: site.made.at(-1), ...site.flags.next };
+      return json(route, { id });
+    }
     if (url.pathname.startsWith('/mock/chat/')) return json(route, site.chats[url.pathname.slice(11)] || { error: true });
     if (url.pathname === '/mock/page.js') return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(__dirname, 'page.js')) });
     if (url.pathname.startsWith('/mock/lib/')) {
@@ -101,7 +113,7 @@ function makeSite() {
     }
     const at = /^\/project\/([\w-]+)/.exec(url.pathname);
     const own = at && { id: at[1], chat: url.pathname.includes('/chat/'), ...(site.projects[at[1]] || { gone: true }) };
-    const flags = own ? { ...site.flags, project: own, noBox: site.flags.noBox || !!own.noBox || !!own.gone } : site.flags;
+    const flags = own ? { ...site.flags, create: null, project: own, noBox: site.flags.noBox || !!own.noBox || !!own.gone } : url.pathname === '/projects/create' ? { ...site.flags, create: site.flags.create || 'form' } : { ...site.flags, create: null };
     if (req.resourceType() !== 'document') return route.fulfill({ status: 404, body: '' });
     return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': site.flags.deny ? csp.replace("ancestors 'self'", "ancestors 'none'") : csp }, body: html(flags) });
   };

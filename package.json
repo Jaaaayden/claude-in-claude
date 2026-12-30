@@ -1,6 +1,6 @@
 {
   "name": "rabbit-hole",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "description": "Ask side questions about chosen passages of a Claude answer, each in its own chat beside the page.",
   "scripts": {

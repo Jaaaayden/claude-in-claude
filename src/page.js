@@ -26,7 +26,9 @@
   }
 
   const onProjectPage = () => RH.onProject(location.href, RH.projectId(location.href));
-  const messageBox = () => matches(onProjectPage() ? 'projectBox' : 'messageBox').filter(shown).pop() || null;
+  // The list of projects and the page for a new one have text fields, but no message box.
+  const amongProjects = () => /^\/projects(\/|$)/.test(location.pathname);
+  const messageBox = () => (amongProjects() ? null : matches(onProjectPage() ? 'projectBox' : 'messageBox').filter(shown).pop() || null);
 
   // The message box with everything around it that belongs to it: model picker, Send.
   function composer() {
@@ -476,6 +478,23 @@ body > * { max-width: 100% !important; }` : '');
   const { letters } = RH;
   const boxText = (box) => (box.localName === 'textarea' ? box.value : box.innerText) || '';
 
+  // Puts a name in the field for a new project, if it is there and empty. Returns true when the name is in it.
+  // may: is it all right to take the focus? Typing needs it.
+  async function nameProject(name, ms, may) {
+    const field = () => (amongProjects() && matches('projectName').find((el) => shown(el) && !el.disabled && !el.readOnly)) || null;
+    if (!(await waitFor(field, ms))) return false;
+    // Twice: a page that is still starting up may empty the field again.
+    for (let i = 0; i < 2; i++) {
+      const el = field();
+      if (el && !el.value && may()) {
+        byUs(() => el.focus());
+        if (document.activeElement === el) byUs(() => document.execCommand('insertText', false, name));
+      }
+      await sleep(700);
+    }
+    return field()?.value === name;
+  }
+
   async function waitFor(get, ms) {
     for (const end = Date.now() + ms; ; await sleep(150)) {
       const hit = get();
@@ -645,7 +664,7 @@ body > * { max-width: 100% !important; }` : '');
     });
 
   RH.page = {
-    messageBox, composer, boxArea, regions, note, chatSoFar, readChat, shown, viewArea, isDark, chatTitle, rawTitle, modelName, answering, lastAnswer, lastAsked, latest, textIn, unsent, typedAt: () => typedAt, mine: () => mine_, sameText, takeOut, column, style, giveRoom,
+    messageBox, composer, boxArea, regions, note, chatSoFar, readChat, shown, viewArea, isDark, chatTitle, rawTitle, modelName, answering, lastAnswer, lastAsked, latest, textIn, unsent, typedAt: () => typedAt, mine: () => mine_, sameText, takeOut, nameProject, column, style, giveRoom,
     messages, selected, selectionRect: () => (getSelection().isCollapsed ? null : getSelection().getRangeAt(0).getBoundingClientRect()), clearSelection: () => getSelection().removeAllRanges(), locate, refreshed, paint, goTo, fill, showSend, copy, check, waitFor, sleep,
   };
 })();

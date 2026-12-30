@@ -8,7 +8,7 @@
 
   // act: what a pane can ask for. icon(name), stage: where they go. busyWith(on): a drag is going on.
   RH.makePanes = function (stage, act, icon, busyWith) {
-    const all = new Map(); // id -> { el, head, body, notice, frame, said }
+    const all = new Map(); // id -> { el, head, tip, body, notice, frame, said }
     let shown = [];
     let cols = 1;
     // Sizes belong to an arrangement, e.g. '2:3' for three in two columns, so they fit any conversation.
@@ -27,8 +27,9 @@
       const head = h('div', { class: 'head2', ondblclick: (e) => !e.target.closest('button') && act.only(id), onpointerdown: (e) => !e.target.closest('button') && act.focusChat(id) });
       const notice = h('div', { class: 'notice', hidden: true });
       const body = h('div', { class: 'pbody' }, notice);
-      const el = h('section', { class: 'pane', 'data-id': id }, head, body);
-      p = { id, el, head, body, notice, frame: null, said: null };
+      const tip = h('div', { class: 'makes', role: 'status', hidden: true });
+      const el = h('section', { class: 'pane', 'data-id': id }, head, tip, body);
+      p = { id, el, head, tip, body, notice, frame: null, said: null };
       all.set(id, p);
       stage.append(el);
       return p;
@@ -228,6 +229,14 @@
       p.notice.hidden = false;
     }
 
+    // Above the frame, which stays in use: what to do there. null takes it away.
+    function tip(id, text, buttons = []) {
+      const p = all.get(id);
+      if (!p) return;
+      p.tip.hidden = !text;
+      p.tip.replaceChildren(...(text ? [h('p', {}, text), h('div', { class: 'more' }, buttons.map(([label, go]) => h('button', { onclick: go }, label)))] : []));
+    }
+
     // --- the line above each ---------------------------------------------------------------------
 
     let menu = null; // { id, el, button }
@@ -330,7 +339,7 @@
     }
 
     return {
-      show, setSizes: (s) => (sizes = s), addFrame, dropFrame, say, render, key, place, closeMenu, askUse,
+      show, setSizes: (s) => (sizes = s), addFrame, dropFrame, say, tip, render, key, place, closeMenu, askUse,
       rect: (id) => all.get(id)?.el.getBoundingClientRect(),
       menuEl: () => menu && menu.el,
     };

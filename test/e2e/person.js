@@ -10,7 +10,8 @@ const OUT = path.join(__dirname, '../out');
 const GUIDE = 'https://claude.ai/chat/aaaa1111-study-guide';
 const TRIP = 'https://claude.ai/chat/cccc3333-trip-plan';
 
-async function makePerson(options) {
+// each: every main chat gets a project of its own, as for a new user. Off for the tests that are not about it.
+async function makePerson({ each, ...options } = {}) {
   fs.mkdirSync(OUT, { recursive: true });
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'rabbit-hole-'));
   const me = { site: makeSite(), pressed: [], ctx: null, main: null };
@@ -18,6 +19,8 @@ async function makePerson(options) {
   me.start = async (url = GUIDE) => {
     me.ctx = await launch(profile, me.site, options);
     me.ctx.setDefaultTimeout(20000);
+    const worker = me.ctx.serviceWorkers()[0] || (await me.ctx.waitForEvent('serviceworker'));
+    if (!each) await worker.evaluate(() => chrome.storage.local.set({ projectEach: false }));
     me.main = await me.openPage(url, me.ctx.pages()[0]);
     return me.main;
   };

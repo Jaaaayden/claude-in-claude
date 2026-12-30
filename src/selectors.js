@@ -29,6 +29,13 @@
       seen: 'never seen: hoped to be the same as in a chat. Kept strict, since that page may have other text fields, e.g. its instructions',
       css: ['[data-testid="chat-input"][contenteditable="true"]', '[data-testid="chat-input"] [contenteditable="true"]', 'div.ProseMirror[contenteditable="true"]'],
     },
+    projectName: {
+      what: 'Name field on the page for a new project',
+      absent: true,
+      verified: false,
+      seen: 'never seen. Without a match the person types the name: the steps in the panel say so',
+      css: ['input[name="name" i]:not([type="hidden"])', 'input#name', 'input[data-testid*="project-name" i]', '[role="dialog"] input[type="text"]', 'form input[type="text"]', 'main input[type="text"]:only-of-type'],
+    },
     assistantMessage: {
       what: "Claude's answers",
       verified: '2026-12-27',

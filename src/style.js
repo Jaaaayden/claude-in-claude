@@ -96,6 +96,10 @@ kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; border: 1px solid var(
 .notice { position: absolute; inset: 0; z-index: 2; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; color: var(--soft); }
 .notice p { margin: 0; }
 .notice .more { display: flex; gap: 8px; }
+.makes { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--ready); font-size: 13px; }
+.makes[hidden] { display: none; }
+.makes p { margin: 0; flex: 1 1 200px; }
+.makes .more { display: flex; gap: 6px; }
 .pulse { width: 28px; height: 28px; border-radius: 50%; background: var(--mark); opacity: .5; }
 .divider { position: absolute; z-index: 3; touch-action: none; }
 .divider.v { width: 11px; margin-left: -5px; cursor: ew-resize; }

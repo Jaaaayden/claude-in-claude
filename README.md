@@ -41,13 +41,21 @@ wide enough, else stacked. The main text moves to the left.
 - **List**: all side chats, also those of other conversations, with search. Arrows move, Enter opens, J goes to the
   source, D marks it as done, Del removes it and Undo or Ctrl+Z brings it back (the chat itself stays on claude.ai).
 
-### Keep side chats in one project
+### Keep side chats in a project
 
-New side chats can start in one Claude project of yours, so they stay together.
+Each main chat gets a Claude project of its own, named after it, e.g. "Math study guide".
+
+1. Your first side question in a chat opens Claude's page for a new project in the panel, with the name filled in.
+2. Press Create there. The question then goes into the new project, and later side chats of that chat start in it.
+
+"Use normal chats" there skips it for that chat. List > "New ones start in ..." changes it later. Rabbit Hole never presses
+Create. If it does not know the page, you type the name yourself.
+
+Or use one project for all chats: List > "New ones start in ..." > "One for all chats".
 
 1. In Claude, open Projects and make a new one, e.g. "Side chats". Leave its instructions and files empty, or Claude reads
    them in every side chat.
-2. On its page click "Use this project". Or paste its link under List > "Keep them in one project".
+2. On its page click "Use this project". Or paste its link there.
 
 The same place shows which project is used, and turns it off. If its page has no message box, or it was deleted, the side
 chat starts as a normal chat and says so. Side chats you already have stay where they are.
@@ -85,7 +93,8 @@ If claude.ai ever refuses to load inside a frame, side chats open in small windo
 - Text only: images and files are not carried along.
 - Side chats are chats of your account, so Claude lists them. Whether it also lists those of a project in Recents was not
   checked: one user report of June 2026 says so.
-- The project page was never seen by this code's author. What it expects there is `projectBox` in `src/selectors.js`.
+- The project page was never seen by this code's author. What it expects there is `projectBox` in `src/selectors.js`,
+  and `projectName` for the page of a new project.
 - The side chats on show stay loaded, and at least three; an older one loads again when you open it.
 - A passage that changed, or that appears twice, is reported and not jumped to.
 - "The whole chat so far" takes up to about 40,000 characters, the newest first. In a long chat it scrolls through once

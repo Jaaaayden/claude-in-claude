@@ -17,6 +17,7 @@
   let all = false;
   let query = '';
   let project = null; // where new side chats start, see project.js
+  let each = true; // does every main chat get a project of its own?
   let projectTip = true; // was the offer made?
   let goBack = null; // after a jump to a source: the side chat to return to
   const seen = new Map(); // conversation -> { id, open, panes }, to restore the panel when returning to it
@@ -91,6 +92,7 @@
   // frames: id -> { id, el, side, wait, open, used, gone, work, busy, model, clean, note, away }
   //   side: what frame.js offers, once that page runs. wait: resolves with it.
   //   clean: its box holds our text only, so edits there are edits of the question.
+  //   making: it shows the page for a new project, and starts there once that is made.
   //   inProject: the project it is starting in. fell: that did not work, so it starts as a normal chat.
   const frames = new Map();
   let clock = 0;
@@ -124,8 +126,10 @@
     if (old && old.el.isConnected) return Object.assign(old, { used: ++clock });
     if (old) dropFrame(old); // something removed it from the page
     const node = tree.nodes[id];
-    const url = node.url || RH.startUrl(project, node, RH.NEW_CHAT_URL);
-    const f = { id, el: panel.addFrame(id, url, node.subject || 'Untitled'), inProject: !node.url && url !== RH.NEW_CHAT_URL ? project : null, side: null, wait: hope(), gone: hope(), used: ++clock, work: Promise.resolve() };
+    const home = node.url || node.plain ? null : homeFor(id);
+    const making = home === 'new';
+    const url = node.url || (making ? RH.CREATE_URL : home ? RH.projectUrl(home.id) : RH.NEW_CHAT_URL);
+    const f = { id, el: panel.addFrame(id, url, node.subject || 'Untitled'), making, inProject: making ? null : home, side: null, wait: hope(), gone: hope(), used: ++clock, work: Promise.resolve() };
     frames.set(id, f);
     f.el.addEventListener('load', () => {
       let ours = false;
@@ -209,8 +213,12 @@
   const projectOpens = async (there, url, id, gone = () => false) =>
     (await page.waitFor(() => (gone() || !RH.onProject(url(), id) ? 'gone' : there.messageBox() && 'here'), 10000)) === 'here';
   function startPlain(f) {
+    // Gone, not just without a message box: the next side chat gets a new one.
+    if (each && f.inProject && f.side && !RH.onProject(f.side.url(), f.inProject.id)) keepProject(f.id, null);
     f.fell = f.inProject;
     f.inProject = f.side = null;
+    f.making = false;
+    panel.tip(f.id, null);
     tree = RH.editNode(tree, f.id, { plain: true });
     ask('note', { id: f.id, plain: true });
     try {
@@ -218,6 +226,66 @@
     } catch {
       f.el.src = RH.NEW_CHAT_URL;
     }
+  }
+
+  // --- a new project for this main chat ---
+  const topOf = (id) => tree.nodes[RH.rootOf(tree, id)];
+  const homeFor = (id) => RH.homeOf(topOf(id), project, each);
+  function keepProject(id, own) {
+    const top = RH.rootOf(tree, id);
+    if (!top) return;
+    tree = RH.editNode(tree, top, { project: own || undefined });
+    ask('note', { id: top, project: own });
+    draw();
+  }
+  const newName = (id) => RH.nameFor(RH.rootOf(tree, id) === self ? page.rawTitle() : '', RH.TITLE_SUFFIX, topOf(id)?.subject, tree.nodes[id].subject);
+  const making = (id) => [...frames.values()].filter((f) => f.making && RH.rootOf(tree, f.id) === RH.rootOf(tree, id));
+
+  // The page for a new project is up in the frame: its name goes in, the rest is up to the person.
+  async function makeProject(f, side) {
+    f.loaded = true;
+    if (madeProject(f)) return;
+    const name = newName(f.id);
+    const buttons = [['Use normal chats', () => {
+      if (!alive()) return;
+      keepProject(f.id, { off: true });
+      making(f.id).forEach(startPlain);
+    }]];
+    panel.say(f.id, null);
+    panel.tip(f.id, 'Opening a new project for this chat\u2019s side chats', buttons);
+    if (isUp(f.id)) f.el.inert = false;
+    const named = await side.page.nameProject(name, 6000, () => f.open && f.id === active && f.side === side && !elsewhere(f, f.opened));
+    if (f.side !== side || !f.making) return;
+    if (named) panel.tip(f.id, 'Press Create below. The side chats of this chat then start in \u201c' + name + '\u201d', buttons);
+    else panel.tip(f.id, 'Make or pick a project below, e.g. \u201c' + name + '\u201d. The side chats of this chat then start in it', [['Copy the name', () => page.copy(name)], ...buttons]);
+  }
+  // Is it there now? Then every side chat that waited for it goes there.
+  function madeProject(f) {
+    const id = RH.projectId(f.side.url());
+    if (!id || !RH.onProject(f.side.url(), id)) return false;
+    const own = { id, name: newName(f.id) };
+    const waiting = making(f.id);
+    keepProject(f.id, own);
+    for (const x of waiting) {
+      x.making = false;
+      x.inProject = own;
+      panel.tip(x.id, null);
+      if (x === f) continue;
+      x.side = null;
+      x.open = false; // the person is with the one they pressed Create in
+      x.el.inert = true;
+      x.el.contentWindow.location.replace(RH.projectUrl(id));
+    }
+    startIn(f, f.side);
+    return true;
+  }
+  function startIn(f, side) {
+    projectOpens(side.page, side.url, f.inProject.id, () => f.side !== side).then((ok) => {
+      if (f.side !== side || frames.get(f.id) !== f) return;
+      if (RH.onProject(side.url(), f.inProject.id)) nameProject(f.inProject.id, side.page, f.id);
+      if (!ok) return startPlain(f);
+      setUp(f, side);
+    }).catch(() => {});
   }
 
   // It was there before, so this is no refusal: the connection failed, for example.
@@ -229,7 +297,7 @@
   }
 
   function refused(f) {
-    if (f.inProject && !tree.nodes[f.id]?.url) return startPlain(f);
+    if ((f.inProject || f.making) && !tree.nodes[f.id]?.url) return startPlain(f);
     if (!isUp(f.id)) return dropFrame(f);
     blocked = true;
     dropFrame(f);
@@ -306,14 +374,10 @@
       if (!f) return;
       f.side = side;
       drawMarks();
-      if (f.inProject && !tree.nodes[f.id]?.url && !RH.chatKey(side.url(), RH.CHAT_PATH)) {
-        projectOpens(side.page, side.url, f.inProject.id, () => f.side !== side).then((ok) => {
-          if (f.side !== side || frames.get(f.id) !== f) return;
-          if (!ok) return startPlain(f);
-          if (!f.inProject.name) nameProject(f.inProject.id, side.page);
-          setUp(f, side);
-        }).catch(() => {});
-      } else setUp(f, side);
+      const fresh = !tree.nodes[f.id]?.url && !RH.chatKey(side.url(), RH.CHAT_PATH);
+      if (f.making && fresh) makeProject(f, side).catch(() => {});
+      else if (f.inProject && fresh) startIn(f, side);
+      else setUp(f, side);
       this.stir(el);
     },
 
@@ -322,6 +386,7 @@
       const f = frameOf(el);
       const node = f && tree.nodes[f.id];
       if (!node || !f.side) return;
+      if (f.making) return void madeProject(f);
       const { page: there } = f.side;
       const now = there.answering();
       const was = busy.get(f.id);
@@ -424,7 +489,7 @@
 
   function draw() {
     panel.render({
-      chats: chats(), active, view, all, query, self, popped, busy, sums, tray: tray.length, keys, project,
+      chats: chats(), active, view, all, query, self, popped, busy, sums, tray: tray.length, keys, home: self || each ? homeFor(self) : RH.homeOf(null, project, each),
       groups: view === 'list' && all ? RH.groupsOf(tree, query) : [],
       paths: new Map(self ? panes.map((id) => [id, RH.pathOf(tree, id).slice(RH.pathOf(tree, self).length - 1)]) : []),
     });
@@ -583,7 +648,7 @@
   function wake(id) {
     if (popped.has(id) || blocked) return showPlace(id), false;
     const f = getFrame(id);
-    const ready = !!(f.side && f.side.page.messageBox());
+    const ready = !!(f.side && (f.making || f.side.page.messageBox()));
     if (ready) f.el.inert = false;
     panel.say(id, ready ? null : 'Loading \u201c' + nameOf(id) + '\u201d', [], true);
     return ready;
@@ -761,6 +826,11 @@
     closePanel,
     showKeys: () => cards.showKeys(),
     project: () => project,
+    home: () => homeFor(self),
+    each: () => each,
+    setEach,
+    // The next side chat of this chat gets a new project, or this one: null makes one.
+    ownProject: (own) => self && keepProject(self, own),
     projectHere,
     showProject: () => cards.showProject(),
     useProject,
@@ -1255,14 +1325,23 @@
     chrome.storage.local.set({ project, projectTip });
     draw();
   }
+  function setEach(on) {
+    if (!alive()) return;
+    each = on;
+    chrome.storage.local.set({ projectEach: on });
+    draw();
+  }
   function useProject(id, name, on = true) {
     if (!alive()) return;
+    if (each) setEach(false);
     setProject({ id, name: name || '', on });
     say(on ? 'New side chats start in ' + RH.projectLabel(project) : 'New side chats start as normal chats', { buttons: on ? [] : [['Undo', () => useProject(id, name)]] });
   }
   // Its name, once its own page tells it. A pasted link does not.
-  function nameProject(id, there) {
+  function nameProject(id, there, side) {
     const name = RH.projectName(there.rawTitle(), RH.TITLE_SUFFIX);
+    const own = side && each && topOf(side)?.project;
+    if (own) return void (chrome.runtime?.id && name && own.id === id && own.name !== name && keepProject(side, { id, name }));
     if (chrome.runtime?.id && name && project && project.id === id && project.name !== name) setProject({ ...project, name });
   }
   // The project whose own page this tab shows, or null.
@@ -1274,7 +1353,7 @@
   let offering = false; // the offer is on show
   async function offerProject() {
     const here = projectHere();
-    if (!here || self) return;
+    if (!here || self || each) return;
     if (project && project.id === here.id) return nameProject(here.id, page);
     if ((project && project.on) || projectTip === 'no') return;
     await page.waitFor(() => page.messageBox() || !projectHere(), 6000); // its title is there by then
@@ -1288,7 +1367,7 @@
   }
   // Once, after the first side chat was sent.
   function tipProject() {
-    if (projectTip || project) return;
+    if (projectTip || project || each) return;
     projectTip = true;
     chrome.storage.local.set({ projectTip });
     say('Side chats can stay together in one Claude project, e.g. \u201cSide chats\u201d', { ms: 10000, buttons: [['Show me how', () => cards.showProject()]] });
@@ -1340,12 +1419,14 @@
     if (out.fill) {
       const { seed, subject, plain } = out.fill;
       const id = self;
-      const on = project && project.on;
+      const own = homeFor(id);
+      const home = own === 'new' ? null : own;
+      const on = !!home;
       // Where a new chat starts. Elsewhere, e.g. at /recents, the question has no business.
-      const starts = () => location.pathname === new URL(RH.NEW_CHAT_URL).pathname || (on && !plain && RH.onProject(location.href, project.id));
+      const starts = () => location.pathname === new URL(RH.NEW_CHAT_URL).pathname || (on && !plain && RH.onProject(location.href, home.id));
       // A side chat in a window of its own, just opened, in the project if that opens.
       if (first && on && !plain && location.pathname !== '/new' && (starts() || history.length === 1)) {
-        const opens = await projectOpens(page, () => location.href, project.id);
+        const opens = await projectOpens(page, () => location.href, home.id);
         if (self !== id || chatKey() || (!opens && here !== location.pathname && byHand)) return; // sent, or they went elsewhere
         if (!opens) {
           await ask('note', { id, plain: true });
@@ -1354,7 +1435,7 @@
       }
       if (first || starts()) {
         page.fill(seed, { once: true, stale: RH.strays(tree, id), meant: () => self === id && !chatKey() && here === location.pathname })
-          .then((how) => how !== 'moved' && filled(how, seed, subject, id, plain && on && project));
+          .then((how) => how !== 'moved' && filled(how, seed, subject, id, plain && home));
       }
     }
     else if (!key && !self) sweep().then(offerProject); // one message at a time
@@ -1458,6 +1539,10 @@
     if (area !== 'local') return;
     if (changes.keys) keys = RH.mergeKeys(changes.keys.newValue);
     if (changes.projectTip) projectTip = changes.projectTip.newValue;
+    if (changes.projectEach) {
+      each = changes.projectEach.newValue !== false;
+      draw();
+    }
     if (changes.project) {
       project = changes.project.newValue || null;
       draw();
@@ -1492,7 +1577,8 @@
   const watcher = new MutationObserver(changed);
 
   async function start() {
-    const got = await chrome.storage.local.get(['keys', 'boxWidth', 'boxSizes', 'stacked', 'project', 'projectTip']);
+    const got = await chrome.storage.local.get(['keys', 'boxWidth', 'boxSizes', 'stacked', 'project', 'projectEach', 'projectTip']);
+    each = got.projectEach !== false;
     project = got.project || null;
     projectTip = got.projectTip || false;
     keys = RH.mergeKeys(got.keys);

@@ -287,7 +287,7 @@
           h('label', { htmlFor: 'q' }, 'Your question'), question,
           h('label', { htmlFor: 's', class: 'named' }, 'Name of the side chat', h('i', {}, 'from your selection, optional')), name,
           h('fieldset', { class: 'modes' }, h('legend', {}, 'What Claude gets to read'), modes)),
-        [go, h('span', { class: 'hint' }, act.project()?.on ? 'In ' + RH.projectLabel(act.project()) + '. Then press Send there' : 'Then press Send there')],
+        [go, h('span', { class: 'hint' }, homeHint(act.home()))],
         (e, at) => {
           if (e.key !== 'Enter' || e.isComposing || e.shiftKey || at.localName === 'button') return false;
           submit();
@@ -332,7 +332,24 @@
     }
 
     // --- the project for new side chats ---
+    const homeHint = (home) => (home === 'new' ? 'First you make its project, with one press' : home ? 'In ' + RH.projectLabel(home) + '. Then press Send there' : 'Then press Send there');
+    // One for each main chat, or see below.
     function showProject() {
+      if (!act.each()) return showShared();
+      const home = act.home();
+      const name = home && home !== 'new' && RH.projectLabel(home);
+      openCard('project', 'Where new side chats start', h('div', { class: 'body' },
+        name
+          ? [h('p', {}, 'In ', h('b', {}, name), '. ', h('a', { href: RH.projectUrl(home.id), target: '_blank', rel: 'noreferrer' }, 'Open it')),
+            h('p', { class: 'hint' }, 'Leave its instructions and files empty: Claude would read them in every side chat.')]
+          : home ? h('p', {}, 'In a project named after the main chat, e.g. \u201cMath study guide\u201d. You press Create once per chat.')
+          : h('p', {}, 'As normal chats, for this chat only.')),
+      [home !== 'new' && h('button', { 'data-do': 'fresh', class: name ? '' : 'go', onclick: () => (close(), act.ownProject(null)) }, name ? 'Make a new one next time' : 'Make a project next time'),
+        name && h('button', { 'data-do': 'off', onclick: () => (close(), act.ownProject({ off: true })) }, 'Normal chats here'),
+        h('button', { 'data-do': 'shared', onclick: () => (act.setEach(false), showShared()) }, 'One for all chats')]);
+      cardSlot.querySelector('.foot button').focus();
+    }
+    function showShared() {
       const now = act.project();
       const here = act.projectHere();
       const on = now && now.on;
@@ -359,7 +376,7 @@
             h('ol', { class: 'steps' },
               step(1, 'Go to ', open('https://claude.ai/projects', 'your projects'), ' and make a new one, e.g. \u201cSide chats\u201d.'),
               step(2, 'On its page click \u201cUse this project\u201d, or paste its link here:', pasteRow, why))]),
-      other || now ? [other, now && h('button', { 'data-do': 'turn', class: on || other ? '' : 'go', onclick: () => (close(), act.turnProject(!on)) }, on ? 'Turn off' : 'Use ' + label + ' again')] : null,
+      [h('button', { 'data-do': 'each', onclick: () => (act.setEach(true), showProject()) }, 'One per main chat'), other, now && h('button', { 'data-do': 'turn', class: on || other ? '' : 'go', onclick: () => (close(), act.turnProject(!on)) }, on ? 'Turn off' : 'Use ' + label + ' again')],
       (e, at) => {
         if (e.key !== 'Enter' || at !== link) return false;
         paste();
