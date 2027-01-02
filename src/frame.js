@@ -30,9 +30,9 @@
     const at = el.getBoundingClientRect();
     const h = hub();
     if (h) h.openFrom(id, { left: at.left + r.left, top: at.top + r.top, width: r.width, height: r.height });
-  }, (passage) => hub() && hub().unpick(passage));
+  }, (on) => hub() && hub().textMenu(el, on), () => hub() && hub().closeText(el));
 
-  RH.makePill(shadow, () => hub() && { keys: hub().keys(), more: hub().more(), few: hub().few(), use: true }, (what) => hub() && hub().pill(el, what));
+  RH.makePill(shadow, () => hub() && { keys: hub().keys(), more: hub().more(el), few: hub().few(), use: true }, (what) => hub() && hub().pill(el, what));
   page.onRename((name, el) => hub() && hub().listName(name, el));
   const meter = RH.makeMeter(async (m) => hub() && hub().measure(m));
 
@@ -70,7 +70,7 @@
       return e.stopImmediatePropagation();
     }
     const h = hub();
-    if (!h || !h.press(RH.keyName(e), el, e.repeat)) return;
+    if (!h || !(h.press(RH.keyName(e), el, e.repeat) || h.textKey(e.key))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
@@ -103,7 +103,20 @@
       page.note();
     }, 250);
   }
-  const watcher = new MutationObserver(changed);
+  const isNew = () => !RH.chatKey(location.href, RH.CHAT_PATH);
+  const watcher = new MutationObserver(() => {
+    if (isNew()) RH.mute();
+    changed();
+  });
+
+  // The person pressed Send in a new chat. Until claude.ai has made it, nothing else on the page tells.
+  function sending(e) {
+    if (!e.isTrusted || !isNew() || !page.unsent()) return;
+    const h = hub();
+    if (h) h.sending(el);
+  }
+  addEventListener('click', (e) => page.isSend(e.target) && sending(e), true);
+  addEventListener('keydown', (e) => e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.repeat && page.messageBox()?.contains(e.target) && sending(e), true);
 
   function start() {
     tidy();

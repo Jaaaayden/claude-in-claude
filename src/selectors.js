@@ -128,6 +128,8 @@
       '[contenteditable="true"]', 'textarea', '[data-testid="model-selector-dropdown"]', '[data-testid^="chat-input"]', '[data-testid="assistant-message"]',
       '[data-testid="user-message"]', '[role="alert"]', '[role="alertdialog"]', '[role="dialog"]', '[role="menu"]', '[role="listbox"]', '[role="status"]:not(:empty)', '[aria-live]:not(:empty)',
     ],
+    // A card with only this to say waits until it says more (from a screenshot, 2026-12-30).
+    loading: /^loading\W*$/i,
     // A short text with one of these words may be a notice, e.g. "Limit reached, resets at 3 pm".
     notice: /limit|upgrade|reset|error|wrong|fail|unavailable|unable|couldn|can['\u2019]?t|cannot|try again|offline|warning|expired|sign in|log in|\busage\b/i,
   };

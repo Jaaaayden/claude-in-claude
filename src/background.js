@@ -167,21 +167,25 @@ const ops = {
     else if (!m.framed) bind(s, null, sender.tab);
   },
 
-  // Small facts: { model } | { seed } | { understood } | { plain } | { sum } | { title }, null to drop one
+  // Small facts: { model } | { seed } | { understood } | { plain } | { sum } | { title }, null to drop one.
+  // { quiet, on }: its passages with these numbers are no longer shown in the text, or are again.
   async note(s, m) {
     const node = s.tree.nodes[m.id];
     if (!node) return;
     if (m.model) s.tree = RH.editNode(s.tree, m.id, { usage: RH.withModel(node.usage || RH.newUsage({ at: node.at, mode: node.mode }), m.model) });
     for (const f of ['seed', 'understood', 'plain', 'sum', 'title']) if (f in m) s.tree = RH.editNode(s.tree, m.id, { [f]: m[f] === null ? undefined : m[f] });
+    if (m.quiet) s.tree = RH.editNode(s.tree, m.id, { passages: node.passages.map((p, i) => (m.quiet.includes(i) ? { ...p, quiet: m.on || undefined } : p)) });
   },
 
   // Passages or a link went into a side chat's message box. text: what was put there.
   async added(s, m) {
     const node = s.tree.nodes[m.id];
     if (!node) return;
-    const more = m.passages.filter((p) => !node.passages.some((q) => q.in === p.in && q.anchor.quote === p.anchor.quote));
+    const same = (p) => (q) => q.in === p.in && q.anchor.quote === p.anchor.quote;
+    const more = m.passages.filter((p) => !node.passages.some(same(p)));
     s.tree = RH.editNode(s.tree, m.id, {
-      passages: [...node.passages, ...more],
+      // One whose line was cleared from the text shows again.
+      passages: [...node.passages.map((q) => (q.quiet && m.passages.some((p) => same(p)(q)) ? { ...q, quiet: undefined } : q)), ...more],
       usage: RH.withAdded(node.usage || RH.newUsage({ at: node.at, mode: node.mode }), m.text),
       ...(node.url ? {} : { seed: (node.seed || '') + '\n\n' + m.text }),
     });

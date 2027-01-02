@@ -9,7 +9,7 @@ import { Schema } from 'prosemirror-model';
 import { keymap } from 'prosemirror-keymap';
 import { baseKeymap } from 'prosemirror-commands';
 
-const flags = window.MOCK; // { floats, noBox, dark, wipeBox, draft, slow, deny, project }
+const flags = window.MOCK; // { wait, card, floats, noBox, dark, wipeBox, draft, slow, deny, project }
 const idNow = () => (location.pathname.match(/\/chat\/([\w-]+)/) || [])[1] || null; // also /project/<id>/chat/<id>
 const $ = (s) => document.querySelector(s);
 const list = $('#list');
@@ -76,6 +76,20 @@ async function send() {
   const text = typed().trim();
   if (!text) return;
   const id = idNow();
+  // A new chat takes a while to be made. The text stays in the box, and now and then a card stands above it.
+  if (!id && flags.wait) {
+    $('#send').setAttribute('aria-busy', 'true');
+    const card = document.createElement('div');
+    if (flags.card) {
+      card.id = 'card';
+      card.innerHTML = '<span>Loading\u2026</span><button aria-label="Working">\u25cc</button>';
+      document.querySelector('fieldset').before(card);
+      if (flags.card !== true) setTimeout(() => (card.firstChild.textContent = flags.card), flags.wait / 2);
+    }
+    await new Promise((r) => setTimeout(r, flags.wait));
+    card.remove();
+    if (flags.fails) return $('#send').removeAttribute('aria-busy');
+  }
   const got = await (await fetch('/mock/send', { method: 'POST', body: JSON.stringify({ id, text, project: flags.project && flags.project.id, model: $('#model').getAttribute('aria-label').slice(7) }) })).json();
   editor.dispatch(editor.state.tr.delete(0, editor.state.doc.content.size));
   clearTimeout(keep);

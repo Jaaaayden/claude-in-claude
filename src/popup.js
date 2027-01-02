@@ -17,11 +17,11 @@
     const priced = s.questions - s.unpriced;
     const more = s.dollars < 0;
     $('big').className = !priced ? 'none' : more ? '' : 'good';
-    $('big').textContent = priced ? RH.money(s.dollars) + (more ? ' more' : ' saved') : 'Nothing to count yet';
+    $('big').textContent = priced ? RH.money(s.dollars) + (more ? ' more' : ' saved') : 'Nothing saved yet';
     const many = s.questions === 1 ? '1 side question' : s.questions + ' side questions';
     $('sub').textContent = priced
       ? 'About ' + RH.short(s.tokens) + (s.tokens < 0 ? ' more' : ' fewer') + ' tokens over ' + many
-      : s.questions ? many + ', on a model without a known price' : 'Ask a side question on claude.ai, and its saving shows here';
+      : s.questions ? many + ', on a model without a known price' : 'Select text in an answer on claude.ai, then click \u201cAsk on the side\u201d';
     $('parts').hidden = !priced;
     for (const k of ['model', 'shorter', 'clean']) $(k).textContent = signed(s[k]);
     $('kept').textContent = RH.short(s.kept) + ' tokens stayed out, so it fills up later';

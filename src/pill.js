@@ -33,6 +33,14 @@
     shadow.append(el);
 
     const hide = () => ((el.hidden = true), (wide = false));
+    // The second click of a double click: the button is gone by then, and the page would take the keys.
+    function swallow() {
+      const until = performance.now() + 450;
+      const done = new AbortController();
+      const eat = (e) => performance.now() < until && e.isTrusted && e.detail > 1 && (e.preventDefault(), e.stopImmediatePropagation());
+      for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) addEventListener(type, eat, { capture: true, signal: done.signal });
+      setTimeout(() => done.abort(), 450);
+    }
     function button(label, key, what, title) {
       const b = document.createElement('button');
       b.textContent = label;
@@ -43,7 +51,7 @@
         k.textContent = key;
         b.append(k);
       }
-      b.addEventListener('click', () => (hide(), go(what)));
+      b.addEventListener('click', () => (hide(), swallow(), go(what)));
       return b;
     }
 
@@ -84,27 +92,6 @@
       return null;
     }
 
-    // Where the selected letters are. The range itself also counts whole cells and blocks, which reach further
-    // than their text. In a long selection only what is in view matters.
-    function textRects(area) {
-      const top = range.commonAncestorContainer;
-      const out = [];
-      const add = (node, from, to) => {
-        if (to <= from || !node.nodeValue.slice(from, to).trim()) return;
-        const part = document.createRange();
-        part.setStart(node, from);
-        part.setEnd(node, to);
-        for (const r of part.getClientRects()) if (r.width > 1 && r.height > 1 && r.bottom > area.top && r.top < area.bottom) out.push(r);
-      };
-      const each = (n) => add(n, n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : n.nodeValue.length);
-      if (top.nodeType === 3) each(top);
-      else {
-        const walk = document.createTreeWalker(top, NodeFilter.SHOW_TEXT, (n) => (range.intersectsNode(n) ? 1 : 2));
-        while (walk.nextNode()) each(walk.currentNode);
-      }
-      return out;
-    }
-
     // Beside the page's own bar, in line with it, so that the two are one row. Without it, or without room:
     // under the selected text, else above it, else at the edge of a selection that fills the view. It takes the
     // first place where nothing of the page is in the way.
@@ -112,7 +99,7 @@
     let bar = null; // the page's own bar, when we last looked
     function place() {
       const area = RH.page.viewArea();
-      const lines = textRects(area);
+      const lines = RH.page.textRects(range, area);
       if (!lines.length) return false;
       const { width, height } = el.getBoundingClientRect();
       const low = Math.max(...lines.map((r) => r.bottom));

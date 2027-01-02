@@ -38,7 +38,7 @@ async function open(on) {
 
 test('before any side question the popup says what to do', async () => {
   popup = await open(null);
-  assert.equal(await popup.innerText('#big'), 'Nothing to count yet');
+  assert.equal(await popup.innerText('#big'), 'Nothing saved yet');
   assert.equal(await popup.locator('#parts').isVisible(), false);
   assert.equal(await popup.locator('#list').isVisible(), false);
   await shot(popup, 's1-empty');

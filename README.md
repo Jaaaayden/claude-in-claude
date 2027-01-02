@@ -29,9 +29,9 @@ That is all a new user sees. The rest is one click away, behind "⋯" on a selec
 - **Side chats of side chats**: select a line in a side chat and click "Ask on the side" there. Its number is 1.1.
 - **How much goes along**: "Claude also reads" in the question card, from just the selection to the whole chat. Open it
   to see that part outlined on the page.
-- **Several passages at once**: "⋯ > Pick" or Alt+A, e.g. one line from Algebra and one from Geometry. Click a picked
-  passage to unpick it, or "Clear" for all.
-- **Its lines**: "⋯ > Show its lines" jumps to what a side chat is about. "Back to side chat" or Alt+S brings you back.
+- **Several passages at once**: "⋯ > Pick" or Alt+A, e.g. one line from Algebra and one from Geometry. Click
+  highlighted text for a small menu, e.g. "Clear" or "Open" the side chat it belongs to.
+- **Its lines**: "Source" jumps to what a side chat is about. "Back to side chat" or Alt+S brings you back.
 - **In the same menu**: mark it as done, add from another side chat, show only this one, open it in its own window, or
   remove it from the list.
 

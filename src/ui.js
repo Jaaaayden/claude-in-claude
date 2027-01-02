@@ -190,7 +190,7 @@
     let undoing = null; // what brings it back
     function undo(text, run) {
       undoing = run;
-      undoSlot.replaceChildren(h('div', { class: 'say' }, h('span', {}, text), h('div', { class: 'more' }, h('button', { onclick: () => takeBack(), title: 'Ctrl+Z' }, 'Undo'))));
+      undoSlot.replaceChildren(h('div', { class: 'say' }, h('span', {}, text), h('div', { class: 'more' }, h('button', { onclick: () => takeBack() }, 'Undo'))));
       enterNote(undoSlot);
       undoTime.set(6500);
     }
@@ -249,7 +249,7 @@
         h('button', { class: 'go', onclick: () => act.ask() }, 'Ask about these'),
         act.others() ? h('button', { onclick: () => act.into() }, 'Add to a side chat') : '',
         h('span', { class: 'grow' }),
-        h('button', { class: 'plain', onclick: act.clearTray }, 'Clear'),
+        h('button', { class: 'plain', onclick: act.clearTray }, passages.length > 1 ? 'Clear all' : 'Clear'),
       ], null, () => act.anchor('count'));
       cardSlot.querySelector('.go').focus();
     }
@@ -288,7 +288,7 @@
         go.textContent = 'Open side chat';
       }
       const more = [h('label', { htmlFor: 's', class: 'named' }, 'Name of the side chat', h('i', {}, 'optional')), name,
-        h('fieldset', { class: 'modes' }, h('legend', {}, 'What Claude gets to read'), modes)];
+        h('fieldset', { class: 'modes' }, h('legend', {}, 'Claude also reads'), modes)];
       const goes = h('span', {});
       const fold = () => (goes.textContent = labels[chosen()] + ', ' + count(chosen()));
       const folded = few && h('details', { class: 'fold', ontoggle: () => (preview(folded.open ? chosen() : null), place()) }, h('summary', {}, 'Claude also reads: ', goes), more);

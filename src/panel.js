@@ -257,8 +257,8 @@
       if (s.tray) {
         redraw(strip, () => [
           h('button', { class: 'plain count', 'data-key': 't', onclick: () => act.showTray() }, many(s.tray, 'passage') + ' picked'),
-          h('button', { class: 'plain', 'data-key': 'c', 'data-do': 'clear', title: 'Unpicks them all. For one, click it in the text', onclick: () => act.clearTray() }, 'Clear'), h('span', { class: 'grow' }),
-          s.chats.some((c) => !c.understood) || s.others ? h('button', { 'data-key': 'i', 'data-do': 'into', title: 'Adds them to a side chat you have', onclick: () => act.into() }, 'Add to\u2026', s.keys.into && !s.few ? h('kbd', {}, s.keys.into) : '') : '',
+          h('button', { class: 'plain', 'data-key': 'c', 'data-do': 'clear', title: 'Unpicks them all. For one, click it in the text', onclick: () => act.clearTray() }, s.tray > 1 ? 'Clear all' : 'Clear'), h('span', { class: 'grow' }),
+          s.canAdd ? h('button', { 'data-key': 'i', 'data-do': 'into', title: 'Adds them to a side chat you have', onclick: () => act.into() }, 'Add to\u2026', s.keys.into && !s.few ? h('kbd', {}, s.keys.into) : '') : '',
           h('button', { 'data-key': 'a', 'data-do': 'ask', title: 'Asks about them in a new side chat', onclick: () => act.ask() }, 'Ask', s.keys.ask && !s.few ? h('kbd', {}, s.keys.ask) : ''),
         ]);
       }
@@ -303,7 +303,7 @@
         if (!rows.length) {
           return [s.all && s.query
             ? h('p', { class: 'hint' }, 'Nothing found for \u201c' + s.query + '\u201d')
-            : h('p', { class: 'hint' }, 'No side chats here yet. Select a line in the chat, then click Ask or press ', h('kbd', {}, RH.keyLabel('ask', s.keys)), '.')];
+            : h('p', { class: 'hint' }, 'No side chats here yet. Select a line in the chat, then click \u201cAsk on the side\u201d or press ', h('kbd', {}, RH.keyLabel('ask', s.keys)), '.')];
         }
         return groupsNow().flatMap((g) => [
           g.chat && h('button', { class: 'group', 'data-key': 'g' + g.chat.id, title: 'Go to this conversation', onclick: () => act.toConversation(g.chat.id) },
@@ -316,7 +316,7 @@
     function row(r) {
       const s = state;
       const on = r.id === picked;
-      const word = r.understood ? 'Done' : s.popped.has(r.id) ? 'In a window' : s.busy.get(r.id) ? WORD[s.busy.get(r.id)] : ids.includes(r.id) ? 'Open' : r.url ? '' : 'Not sent';
+      const word = r.understood ? 'Done' : s.popped.has(r.id) ? 'In a window' : s.busy.get(r.id) ? WORD[s.busy.get(r.id)] : !r.url ? 'Not sent' : ids.includes(r.id) ? 'On show' : '';
       const acts = on && [
         h('button', { 'data-key': 'o' + r.id, onclick: () => act.open(r.id, {}) }, 'Open', h('kbd', {}, 'Enter')),
         h('button', { 'data-key': 's' + r.id, onclick: () => act.toSource(r.id) }, 'Source', h('kbd', {}, 'J')),

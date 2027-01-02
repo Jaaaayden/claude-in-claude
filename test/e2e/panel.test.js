@@ -247,12 +247,12 @@ test('linking brings passages, or the latest answer, of one side chat into anoth
   await settle();
   await shot(main, '09-link');
   await ui(main, '.choice:has-text("Geometry")').click();
-  await toast(main, 'linked');
+  await toast(main, '” added');
   assert.match(await boxText(algebra), /For context, the 2 passages behind my side chat "Geometry" \(Where does pi come from\?\):\n+Geometry\n> The area of a circle/);
   await box(algebra).press('Alt+l');
   await ui(main, 'input[value=answer]').check();
   await ui(main, '.choice:has-text("Completing the square")').click();
-  await toast(main, 'linked');
+  await toast(main, '” added');
   const text = await boxText(algebra);
   assert.match(text, /the latest answer in my side chat "Completing the square" \(Why half of b\?\):\n+> ### Half of b/);
   assert.ok(!text.includes('Claude responded'));
@@ -292,7 +292,7 @@ test('only the side chats of the conversation on screen show; All shows every on
   await main.keyboard.press('Alt+m');
   await ui(main, '.row').first().waitFor();
   await settle();
-  assert.deepEqual(await rows(main), [['1', 'Day two', 1, 'Open']]);
+  assert.deepEqual(await rows(main), [['1', 'Day two', 1, 'On show']]);
   await shot(main, '11-list-this');
   const parts = await ui(main, '.row .line, .row .q, .row .acts').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.top, r.bottom]));
   parts.slice(1).forEach(([top], i) => assert.ok(top >= parts[i][1] - 1, 'the lines of a row cover each other: ' + JSON.stringify(parts)));

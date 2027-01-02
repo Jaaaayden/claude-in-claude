@@ -122,7 +122,11 @@ test('neither the time the answer came nor its source links go along with a ques
   await main.locator('body').press('Alt+x');
 });
 
-test('a click on a picked passage takes it back, but not a selection, a double click or a link in it', async () => {
+// A choice in the menu on highlighted text.
+const inText = (what) => ui(main, `.on-text .menu:last-child [data-do=${what}]`);
+const noMenu = () => ui(main, '.on-text .menu').waitFor({ state: 'detached' });
+
+test('a click on a picked passage offers to clear it, but not a selection, a double click or a link in it', async () => {
   await me.resize(1280, 860);
   await me.openPage(GUIDE, main);
   await top();
@@ -156,8 +160,29 @@ test('a click on a picked passage takes it back, but not a selection, a double c
   await main.mouse.click(at.x + 8, at.y + 12);
   await settle();
   assert.equal((await painted(main, 'rh-tray')).length, 2, 'the link is followed instead');
+  assert.equal(await ui(main, '.on-text .menu').count(), 0);
   await main.mouse.click(at.x + 200, at.y + 12);
-  await settle(600);
+  await inText('clearAll').waitFor();
+  const menu = await rect(ui(main, '.on-text .menu'));
+  assert.ok(Math.abs(menu.left - (at.x + 200)) < 4 && menu.top > at.y + 12 && menu.top < at.y + 50, 'at the click: ' + JSON.stringify({ menu, at }));
+  await shot(main, '131-clear-in-text');
+  // Whoever goes on typing is not caught by the menu.
+  await main.keyboard.type('It is');
+  await noMenu();
+  assert.equal((await painted(main, 'rh-tray')).length, 2);
+  assert.match(await main.locator('[data-testid=chat-input]').innerText(), /t is/);
+  await main.locator('[data-testid=chat-input]').fill('');
+  await main.mouse.click(at.x + 200, at.y + 12);
+  await inText('clear').waitFor();
+  await main.keyboard.press('ArrowDown');
+  await main.keyboard.press('ArrowDown');
+  assert.equal(await main.evaluate(() => document.activeElement.localName), 'rabbit-hole-panel', 'the arrows go into it');
+  await main.keyboard.press('Escape');
+  await noMenu();
+  assert.equal((await painted(main, 'rh-tray')).length, 2, 'Escape leaves it');
+  await main.mouse.click(at.x + 200, at.y + 12);
+  await inText('clear').click();
+  await settle();
   assert.deepEqual((await painted(main, 'rh-tray')).map((t) => t.slice(0, 15)), ['Every quadratic']);
 });
 
@@ -204,6 +229,7 @@ test('picked passages in the panel: Clear, and one click for one', async () => {
   await shot(main, '100-clear');
   const at = await main.locator('p:has-text("Here is a study guide")').first().boundingBox();
   await main.mouse.click(at.x + 200, at.y + 12);
+  await inText('clear').click();
   await ui(main, '.strip:has-text("1 passage picked")').waitFor();
   await ui(main, '.strip [data-do=clear]').click();
   await ui(main, '.strip').waitFor({ state: 'hidden' });
@@ -214,7 +240,97 @@ test('picked passages in the panel: Clear, and one click for one', async () => {
   await chat.locator('body').press('Alt+a');
   await ui(main, '.strip:has-text("1 passage picked")').waitFor();
   await chat.locator('p:has-text("Start from")').last().click({ position: { x: 20, y: 12 } });
+  await shot(main, '132-clear-in-side-chat');
+  await inText('clear').click();
   await ui(main, '.strip').waitFor({ state: 'hidden' });
+});
+
+test('the menu on text opens only on the letters, at the line that was clicked, and never beside a card or another menu', async () => {
+  await me.openPage(GUIDE, main);
+  if (await ui(main, '.panel').isVisible()) await main.locator('body').press('Alt+x');
+  await top();
+  await select(main, 'Algebra', 'to both sides.'); // a heading, a paragraph and a list
+  await main.locator('body').press('Alt+a');
+  await settle(300);
+  const line = await main.locator('li:has-text("Factor when")').first().boundingBox();
+  const head = await main.locator('h2:has-text("Algebra")').first().boundingBox();
+  await main.mouse.click(head.x + head.width - 30, head.y + head.height / 2); // the empty part of its line
+  await settle();
+  assert.equal(await ui(main, '.on-text .menu').count(), 0);
+  await main.mouse.click(line.x + 60, line.y + 12);
+  await inText('clear').waitFor();
+  const menu = await rect(ui(main, '.on-text .menu'));
+  assert.ok(menu.top > line.y && menu.top < line.y + 60, JSON.stringify({ menu, line }));
+  await main.locator('#model').click();
+  await noMenu();
+  await main.keyboard.press('Escape');
+  await main.mouse.click(line.x + 60, line.y + 12);
+  await inText('clear').waitFor();
+  await main.keyboard.press('Alt+q');
+  await ui(main, 'textarea').waitFor();
+  await noMenu();
+  // Esc on the page closes the card too.
+  await main.mouse.click(head.x + head.width - 30, head.y - 12);
+  await main.keyboard.press('Escape');
+  await ui(main, '.card').waitFor({ state: 'hidden' });
+  assert.equal((await painted(main, 'rh-tray')).length, 1, 'picked before, so still picked');
+  await main.mouse.click(line.x + 60, line.y + 12);
+  await inText('clear').click();
+  await settle();
+});
+
+test('a double click on Ask on the side leaves the keys in the question, and cancelling picks nothing', async () => {
+  await top();
+  await select(main, 'Otherwise complete', 'to both sides.');
+  await main.evaluate(() => document.querySelector('#list').dispatchEvent(new MouseEvent('mouseup', { bubbles: true })));
+  await ui(main, '.pill').waitFor();
+  await settle(1200);
+  await ui(main, '.pill [data-do=ask]').dblclick();
+  await settle();
+  await main.keyboard.type('Why?');
+  assert.equal(await ui(main, 'textarea').inputValue(), 'Why?');
+  await main.keyboard.press('Escape');
+  await settle();
+  assert.deepEqual(await painted(main, 'rh-tray'), []);
+});
+
+test('underlined text opens its side chat or is cleared, which can be undone', async () => {
+  await me.openPage(GUIDE, main);
+  if (await ui(main, '.panel').isVisible()) await main.locator('body').press('Alt+x');
+  await main.waitForTimeout(600);
+  await top();
+  const lines = async () => (await painted(main, 'rh-source')).length;
+  await main.evaluate(() => { const r = [...CSS.highlights.get('rh-source')][0]; r.startContainer.parentElement.scrollIntoView({ block: 'center' }); });
+  await settle();
+  const line = () => main.evaluate(() => { const r = [...CSS.highlights.get('rh-source')][0].getClientRects()[0]; return { x: r.left + Math.min(40, r.width / 2), y: r.top + r.height / 2 }; });
+  const before = await lines();
+  const shownMarks = () => ui(main, '.mark').evaluateAll((els) => els.filter((e) => e.style.display !== 'none').length);
+  const numbers = await shownMarks();
+  let p = await line();
+  await main.mouse.click(p.x, p.y);
+  await inText('quiet').waitFor();
+  await settle(300);
+  await shot(main, '133-underlined');
+  assert.ok(await ui(main, '.on-text .menu').evaluate((m) => m.scrollWidth <= m.clientWidth), 'a long name ends in dots');
+  await main.mouse.wheel(0, 60);
+  await noMenu();
+  await settle();
+  p = await line();
+  await main.mouse.click(p.x, p.y);
+  await inText('quiet').click();
+  await ui(main, '.undo:has-text("Cleared from the text")').waitFor();
+  assert.equal(await lines(), before - 1);
+  assert.equal(await shownMarks(), numbers - 1);
+  const nodes = Object.values((await me.stored()).tree.nodes);
+  assert.ok(nodes.some((n) => n.passages?.some((q) => q.quiet)), 'kept, so a reload does not bring it back');
+  await ui(main, '.undo button').click();
+  await settle(600);
+  assert.equal(await lines(), before);
+  p = await line();
+  await main.mouse.click(p.x, p.y);
+  await inText('open').first().click();
+  await ui(main, '.panel').waitFor();
+  await side(main);
 });
 
 // Is the card at that button: right under or over it, in line with it, and all of it in the window?

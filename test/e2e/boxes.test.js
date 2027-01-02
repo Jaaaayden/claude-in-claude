@@ -52,7 +52,7 @@ test('the question card says what each field is, and offers only amounts that di
   await settle();
   await shot(main, '30-ask');
   const labels = await ui(main, '.card').evaluate((c) => [...c.querySelectorAll('label[for], legend')].filter((e) => e.checkVisibility()).map((e) => e.firstChild.nodeValue));
-  assert.deepEqual(labels, ['Your question', 'Name of the side chat', 'What Claude gets to read']);
+  assert.deepEqual(labels, ['Your question', 'Name of the side chat', 'Claude also reads']);
   for (const [label, field] of [['Your question', 'q'], ['Name of the side chat', 's']]) {
     const l = await rect(ui(main, `label[for=${field}]:has-text("${label}")`));
     const f = await rect(ui(main, '#' + field));
@@ -107,6 +107,7 @@ test('the whole chat goes along, also what claude.ai has taken off the page', as
   const told = parseInt((await ui(main, '.modes label:has-text("whole chat") .n').innerText()).replace(/\D/g, ''), 10);
   await main.keyboard.press('Escape');
   await settle();
+  await select(main, 'Otherwise complete', 'to both sides.'); // cancelling picks nothing
   const chat = await asks(main, main, 'Where do I use this?', { subject: 'Whole', mode: 'chat' });
   const text = await boxText(chat);
   const words = text.split(/\s+/).length;
