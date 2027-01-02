@@ -119,14 +119,14 @@ body > * { max-width: 100% !important; }` : '');
   const chatTitle = () => document.title.replace(RH.TITLE_SUFFIX, '').trim() || 'Chat';
 
   // --- the page's own list of chats -------------------------------------------------------------
-  // A side chat gets a line there that says whose it is, e.g. "Subchat of Math study guide". Display only:
+  // A side chat gets a line there that says whose it is, small and faint: "↳ Math study guide". Display only:
   // an attribute and a style, so the name and the page's own nodes stay as they are. Where a second line has
-  // no room, "Subchat" stands before the name.
+  // no room, just the arrow stands before the name.
   const TAG = 'data-rh-of';
   const TAGS = `[${TAG}] { line-height: 1.25 !important; }
-[${TAG}]::after { content: attr(${TAG}); display: block; font-size: 11px; line-height: 13px; font-weight: 400; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[${TAG}]::after { content: "\\21b3\\00a0" attr(${TAG}); display: block; font-size: 10px; line-height: 12px; font-weight: 400; opacity: .5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [${TAG}][data-rh-way="in"]::after { content: none; }
-[${TAG}][data-rh-way="in"]::before { content: "Subchat \\00b7\\00a0"; opacity: .7; }`;
+[${TAG}][data-rh-way="in"]::before { content: "\\21b3\\00a0"; opacity: .5; }`;
   let tags = null;
   const tagged = new Set();
   // The element that holds the name in that link, or beside it when the link itself is empty.
@@ -235,7 +235,7 @@ body > * { max-width: 100% !important; }` : '');
       const lang = ((pre.querySelector('code') || pre).className.match(/language-([\w+#-]+)/) || [])[1];
       return RH.fenceCode(range.toString(), lang);
     }
-    return RH.toText(range.cloneContents(), null, role === 'user');
+    return RH.toText(range.cloneContents(), null, role === 'user') || range.toString().trim(); // only a source, say
   }
 
   // Everything kept about a passage: how to find it again, its text, and the text around it.
@@ -421,6 +421,27 @@ body > * { max-width: 100% !important; }` : '');
     return out;
   }
 
+  // Where the letters of a range are. The range itself also counts whole cells and blocks, which reach further
+  // than their text. area: only what is in view there.
+  function textRects(range, area = { top: 0, bottom: innerHeight }) {
+    const top = range.commonAncestorContainer;
+    const out = [];
+    const add = (node, from, to) => {
+      if (to <= from || !node.nodeValue.slice(from, to).trim()) return;
+      const part = document.createRange();
+      part.setStart(node, from);
+      part.setEnd(node, to);
+      for (const r of part.getClientRects()) if (r.width > 1 && r.height > 1 && r.bottom > area.top && r.top < area.bottom) out.push(r);
+    };
+    const each = (n) => add(n, n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : n.nodeValue.length);
+    if (top.nodeType === 3) each(top);
+    else {
+      const walk = document.createTreeWalker(top, NodeFilter.SHOW_TEXT, (n) => (range.intersectsNode(n) ? 1 : 2));
+      while (walk.nextNode()) each(walk.currentNode);
+    }
+    return out;
+  }
+
   function paint(name, ranges) {
     if (ranges.length) CSS.highlights.set(name, new Highlight(...ranges));
     else CSS.highlights.delete(name);
@@ -593,6 +614,7 @@ body > * { max-width: 100% !important; }` : '');
     for (let el = box, i = 0; el && i < 4; el = el.parentElement, i++) el.scrollTop = 0;
   }
 
+  const isSend = (el) => matches('sendButton').some((b) => b.contains(el));
   // In a short side chat the Send button can be below the edge.
   function showSend() {
     const el = matches('sendButton').filter(shown).pop() || messageBox();
@@ -722,6 +744,6 @@ body > * { max-width: 100% !important; }` : '');
 
   RH.page = {
     messageBox, composer, boxArea, regions, note, chatSoFar, readChat, shown, viewArea, isDark, chatTitle, rawTitle, modelName, answering, lastAnswer, lastAsked, latest, textIn, unsent, typedAt: () => typedAt, mine: () => mine_, sameText, takeOut, onRename, tagList, column, style, giveRoom,
-    messages, selected, selectionRect: () => (getSelection().isCollapsed ? null : getSelection().getRangeAt(0).getBoundingClientRect()), clearSelection: () => getSelection().removeAllRanges(), locate, refreshed, paint, goTo, fill, showSend, copy, check, waitFor, sleep,
+    messages, selected, selectionRect: () => (getSelection().isCollapsed ? null : getSelection().getRangeAt(0).getBoundingClientRect()), clearSelection: () => getSelection().removeAllRanges(), locate, refreshed, textRects, paint, goTo, fill, isSend, showSend, copy, check, waitFor, sleep,
   };
 })();

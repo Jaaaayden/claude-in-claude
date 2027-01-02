@@ -36,8 +36,9 @@
 `;
 
   // shadow: where to draw. onOpen(id, rect): a marker was clicked. rect is in this page's coordinates.
-  // onDrop(passage): a picked passage was clicked, to take it back.
-  RH.makeMarks = function (shadow, onOpen, onDrop) {
+  // onText({ picked, sources, rect }): highlighted text was clicked. picked: that passage, or null. sources: of the
+  // side chats about it. rect: the line that was clicked, at the pointer. onScroll(): the page scrolls.
+  RH.makeMarks = function (shadow, onOpen, onText, onScroll) {
     const page = RH.page;
     const layer = document.createElement('div');
     layer.className = 'marks';
@@ -111,14 +112,14 @@
       return el;
     }
 
-    // A click on a picked passage. Not when it starts or clears a selection, is on a link, or is the first of
-    // a double click, which selects a word: so it waits for that.
+    // A click on highlighted text. Not when it starts or clears a selection, is on a link, or is the first of
+    // a double click, which selects a word: so it waits a moment for that.
     let start = null;
     let later = 0;
     const plain = () => getSelection().isCollapsed;
     addEventListener('pointerdown', (e) => {
       clearTimeout(later);
-      start = tray.length && e.isTrusted && !e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && plain() ? e : null;
+      start = (tray.length || sources.length) && e.isTrusted && !e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && plain() ? e : null;
     }, true);
     addEventListener('click', (e) => {
       const from = start;
@@ -126,9 +127,14 @@
       if (!from || Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) > 4 || !plain()) return;
       if (!e.target.closest || e.target.localName === RH.HOST || e.target.closest('a, button, input, textarea, select, summary, label, [role=button], [contenteditable="true"]')) return;
       refresh(); // the page may have drawn its text anew since
-      const i = hits.slice(0, tray.length).findIndex((h) => h.range && [...h.range.getClientRects()].some((r) => e.clientX >= r.left - 1 && e.clientX <= r.right + 1 && e.clientY >= r.top - 1 && e.clientY <= r.bottom + 1));
-      const passage = tray[i];
-      if (passage) later = setTimeout(() => plain() && onDrop(passage), 280);
+      const lineAt = (h) => h.range && page.textRects(h.range).find((r) => e.clientX >= r.left - 3 && e.clientX <= r.right + 3 && e.clientY >= r.top - 4 && e.clientY <= r.bottom + 4);
+      const lines = hits.map(lineAt);
+      const line = lines.find(Boolean);
+      if (!line) return;
+      const picked = tray.find((_, i) => lines[i]) || null;
+      const about = sources.filter((s, i) => lines[tray.length + i] && !s.done);
+      const rect = { left: e.clientX, right: e.clientX, top: line.top, bottom: line.bottom, width: 0, height: line.height };
+      if (picked || about.length) later = setTimeout(() => plain() && onText({ picked, sources: about, rect }), 220);
     }, true);
 
     function hint(el) {
@@ -203,7 +209,7 @@
       until = Math.max(until, performance.now() + ms);
       if (!due) due = requestAnimationFrame(tick);
     }
-    addEventListener('scroll', () => ((tip.hidden = true), follow()), { capture: true, passive: true });
+    addEventListener('scroll', () => ((tip.hidden = true), follow(), onScroll()), { capture: true, passive: true });
     addEventListener('resize', () => follow(100));
 
     // Where the marker of a side chat is now, or null when it is out of sight.

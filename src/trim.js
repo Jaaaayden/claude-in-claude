@@ -99,9 +99,30 @@
     }
   }
   const sizes = new ResizeObserver(() => lifted.length && run());
-  addEventListener('resize', () => lifted.length && run());
+  addEventListener('resize', () => RH.trim()); // it may have been out of sight, where nothing can be measured
+
+  // While a new chat is being made, a card that says only "Loading…" may stand above the message box, and is gone
+  // again in a moment. It stays away until it has something to say.
+  const muted = new Set();
+  const loads = (el) => el.textContent.length < 60 && RH.TRIM.loading.test(said(el));
+  function mute() {
+    const own = RH.chatKey(location.href, RH.CHAT_PATH) ? null : page.composer();
+    for (const el of muted) {
+      if (own && el.isConnected && loads(el)) continue;
+      el.style.removeProperty('display');
+      muted.delete(el);
+    }
+    for (let el = own; el && el !== document.body && el.parentElement; el = el.parentElement) {
+      for (const x of el.parentElement.children) {
+        if (x === el || muted.has(x) || !page.shown(x) || !loads(x)) continue;
+        x.style.setProperty('display', 'none', 'important');
+        muted.add(x);
+      }
+    }
+  }
 
   function run() {
+    mute();
     const own = page.composer();
     const fresh = !!own && !RH.chatKey(location.href, RH.CHAT_PATH) && !page.messages().length;
     const next = wanted(fresh, own);
@@ -119,11 +140,13 @@
     else drop();
   }
 
-  RH.trim = () => {
+  const safely = (work) => () => {
     try {
-      run();
+      work();
     } catch (e) {
       console.warn('Rabbit Hole: could not tidy this page', e); // the page then simply looks as claude.ai made it
     }
   };
+  RH.trim = safely(run);
+  RH.mute = safely(mute); // by itself: right when the page changes, so that nothing flashes up
 })();

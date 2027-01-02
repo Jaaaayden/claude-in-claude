@@ -46,11 +46,13 @@ header { height:48px; display:flex; align-items:center; justify-content:space-be
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 .tools button { font:12px system-ui; background:none; border:0; color:inherit; opacity:.6 }
 table { border-collapse:collapse } td,th { border:1px solid var(--line); padding:4px 12px }
+table.airy td, table.airy th { border:0; border-bottom:1px solid var(--line); padding:18px 40px 26px 0; text-align:left } table.airy { margin-bottom:30px } .chip a { color:inherit; font:12px system-ui; text-decoration:none; background:var(--side); border-radius:8px; padding:1px 7px } .foot { font:12px system-ui; opacity:.6; padding:4px 0 }
 pre { background:var(--side); padding:12px; border-radius:8px; font-size:13px; overflow:auto }
 #hello { text-align:center; margin:22vh 0 20px } #hello h1 { font-size:28px; font-weight:400; margin:0 }
 #corner { position:absolute; top:8px; right:12px } #corner button { width:32px; height:32px; border:0; background:none; color:inherit; font-size:18px }
 #snow { position:fixed; inset:0; width:100%; height:100%; pointer-events:none }
 #recent { width:calc(100% - 32px); max-width:640px; margin:0 auto 20px; font:14px system-ui } #recent div { display:flex; justify-content:space-between } #recent a { color:inherit } #recent div + div a { width:48%; height:130px; border:1px solid var(--line); border-radius:12px; padding:90px 12px 0; background:var(--side) }
+#card { display:flex; justify-content:space-between; width:calc(100% - 32px); max-width:720px; margin:0 auto 8px; padding:10px 16px; border:1px solid var(--line); border-radius:14px; font:15px system-ui }
 #limit { width:calc(100% - 32px); max-width:720px; margin:0 auto 8px; padding:8px 12px; border:1px solid var(--line); border-radius:10px; font:13px system-ui } .empty main { overflow-y:auto } .empty main > * { flex-shrink:0 }
 fieldset { border:1px solid var(--line); background:var(--field); border-radius:16px; width:calc(100% - 32px); max-width:720px; margin:0 auto 16px; padding:12px; min-width:0 }
 .ProseMirror { outline:none; min-height:44px; max-height:260px; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere } .ProseMirror p { margin:0; min-height:1.6em }

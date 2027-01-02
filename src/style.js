@@ -13,6 +13,10 @@
 }
 .dock, .notes, .panel, .scrim { font: 14px/1.45 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--ink); text-align: left; }
 * { box-sizing: border-box; }
+/* Our own parts only: a frame keeps the scheme of its page. */
+.dock, .notes, .bar, .strip, .list, .menu { color-scheme: light; }
+:host(.dark) :is(.dock, .notes, .bar, .strip, .list, .menu) { color-scheme: dark; }
+.body, .rows, .menu, textarea { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 30%, transparent) transparent; }
 [hidden] { display: none !important; }
 button {
   font: inherit; font-size: 13px; color: var(--ink); background: transparent; border: 1px solid var(--line);
@@ -61,6 +65,7 @@ kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; border: 1px solid var(
 .tool svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .tool[data-do=more] svg { stroke-width: 2.4; }
 .strip { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--mark-soft); flex: none; white-space: nowrap; }
+.strip { container-type: inline-size; } @container (max-width: 420px) { .strip kbd { display: none; } }
 .strip button { background: var(--bg); }
 .strip button.plain { background: none; padding: 4px 6px; }
 .strip .count { background: none; color: var(--ink); padding: 4px 6px; font-weight: 600; }
@@ -105,6 +110,10 @@ kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; border: 1px solid var(
 .divider.h::after { top: 4px; left: calc(50% - 20px); height: 4px; width: 40px; }
 .divider:hover::after, .divider:focus-visible::after { opacity: .7; }
 .menu { position: absolute; z-index: 6; overflow: auto; display: grid; min-width: 230px; padding: 5px; background: var(--bg); border: 1px solid var(--line); border-radius: 11px; box-shadow: var(--shadow); transform-origin: 100% 0; }
+.on-text { position: fixed; inset: 0; z-index: 2147482900; pointer-events: none; font: 14px/1.45 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--ink); text-align: left; }
+.on-text .menu { pointer-events: auto; max-width: 320px; grid-template-columns: minmax(0, 1fr); }
+.on-text .menu small { overflow: hidden; text-overflow: ellipsis; }
+.on-text .menu span { min-width: 0; }
 .menu button { display: flex; align-items: center; gap: 12px; border-color: transparent; padding: 7px 9px; text-align: left; }
 .menu button span { flex: 1; }
 .menu button { white-space: nowrap; }

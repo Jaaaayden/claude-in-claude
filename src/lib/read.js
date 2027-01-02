@@ -28,20 +28,21 @@
   }
 
   // Comments, buttons, hidden labels for screen readers, and editable areas are not part of an answer.
-  let omit = null; // one more element to leave out, given by the caller
+  let omit = null; // more elements to leave out: a Set, or null
+  let looking = false; // for flatten: it leaves out less, see isClock
   let typed = false; // a message the person typed: its line breaks and spaces are in the text itself
   function skipped(n) {
-    if (n === omit) return true;
+    if (omit && omit.has(n)) return true;
     if (n.nodeType === 3 || n.nodeType === 11) return false;
     if (n.nodeType !== 1) return true;
     if (SKIP.has(tagOf(n)) || attr(n, 'contenteditable') === 'true') return true;
     if (attr(n, 'aria-hidden') === 'true' || (n.hasAttribute && n.hasAttribute('hidden'))) return true;
-    if (isClock(n)) return true;
+    if (looking && isClock(n)) return true;
     return hasClass(n, 'sr-only') || hasClass(n, 'visually-hidden');
   }
 
-  // The page's own note of when a message came, e.g. "10:02 AM" or "just now" under it. Not a time in the text
-  // itself, which stands in a paragraph, a list or a table.
+  // A note of when a message came, as flatten knows it. It keeps to this simple form, because stored passages are
+  // found again by what it returned then. toText has leaveNotes.
   const CLOCK = /^(\d{1,2}:\d{2}(:\d{2})?(\s?[ap]\.?m\.?)?|just now|yesterday|\d+\s?(s|m|h|d|(sec|second|min|minute|hour|day)s?) ago)$/i;
   function isClock(n) {
     if (!['time', 'span', 'div'].includes(tagOf(n)) || tagOf(n.parentNode || {}) !== 'div') return false;
@@ -183,9 +184,103 @@
   const fence = (code, lang) => '```' + (lang || '') + '\n' + code.replace(/\n+$/, '') + '\n```';
   const quote = (t) => indent(t, '> ', '> ').replace(/^> $/gm, '>');
 
-  function without(el, work) {
-    omit = el || null;
+  // --- what the page adds to an answer: when it came, and its sources -----------------------------
+
+  const words = (n) => (n.nodeType === 3 ? n.nodeValue : skipped(n) ? '' : tagOf(n) === 'br' ? ' ' : kids(n).map(words).join(''));
+  const says = (n) => words(n).replace(/\s+/g, ' ').trim();
+  const TEXT = new Set('p li td th dd dt h1 h2 h3 h4 h5 h6 blockquote pre ul ol table'.split(' '));
+  const within = (n, root, test) => {
+    for (let p = n.parentNode; p && p !== root; p = p.parentNode) if (test(p)) return true;
+    return false;
+  };
+
+  // "7:33 AM", "Yesterday", "Dec 29, 2026", "Mon, 29 Dec at 19:33", "2 hours ago".
+  const MONTH = '(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec|january|february|march|april|august|september|october|november|december)\\.?';
+  const WHEN_PART = '(?:' + [
+    '\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s?[ap]\\.?m\\.?)?', '\\d{1,2}\\s?[ap]m', 'today', 'yesterday', 'just now', '(?:last )?(?:mon|tues?|wed|thu|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)',
+    MONTH + '\\s\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s\\d{4})?', '\\d{1,2}\\.?\\s' + MONTH + '(?:\\s\\d{4})?', '\\d{1,4}[/.-]\\d{1,2}[/.-]\\d{2,4}', '\\d+\\s?(?:s|m|h|d|(?:sec|second|min|minute|hr|hour|day|week|month)s?) ago',
+  ].join('|') + ')';
+  const LONE = /^\d{1,2}:\d{2}(:\d{2})?(\s?[ap]\.?m\.?)?$/i;
+  const WHEN = new RegExp('^' + WHEN_PART + '(?:(?:,|\\s?[\u00b7\u2022|]|\\sat|\\son)?\\s' + WHEN_PART + '){0,3}$', 'i');
+
+  // The page's note of when a message came stands at one end of it, outside its text, however it is wrapped. A
+  // time that Claude wrote is a line of the text: it stands among paragraphs, or is all there is.
+  function leaveNotes(root) {
+    const leaf = (n, last) => {
+      if (n.nodeType === 3) return n.nodeValue.trim() ? n : null;
+      if (skipped(n)) return null;
+      const list = kids(n);
+      for (const c of last ? list.reverse() : list) {
+        const hit = leaf(c, last);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    for (const last of [true, false]) {
+      for (let i = 0; i < 4; i++) {
+        let note = null; // the largest element that says when, and nothing else
+        for (let n = leaf(root, last); n && n !== root && says(n).length <= 48; n = n.parentNode) if (n.nodeType === 1 && WHEN.test(says(n))) note = n;
+        if (!note || !isApart(note, root, last)) break;
+        omit.add(note);
+      }
+    }
+  }
+  function isApart(n, root, last) {
+    const tag = tagOf(n);
+    if (within(n, root, (p) => TEXT.has(tagOf(p))) || (TEXT.has(tag) && tag !== 'p') || find(n, (x) => /^(li|td|th|pre|code|h[1-6])$/.test(tagOf(x)))) return false;
+    const others = kids(n.parentNode).filter((c) => c !== n && says(c));
+    if (!others.length) return false; // all there is
+    if (!BLOCK.has(tag)) return others.every((c) => BLOCK.has(tagOf(c))); // else it is part of a line
+    if (tag !== 'p') return true;
+    // An answer does not end in a clock time on a line of its own, unless the line before leads up to it.
+    if (last && LONE.test(says(n)) && !/[:?]$/.test(says(others[others.length - 1]))) return true;
+    // A paragraph beside other text is a line of it, unless it alone looks different.
+    const text = others.filter((c) => TEXT.has(tagOf(c)));
+    const same = text.filter((c) => tagOf(c) === 'p');
+    return !text.length || (!!attr(n, 'class') && same.length > 0 && same.every((c) => attr(c, 'class') && attr(c, 'class') !== attr(n, 'class')));
+  }
+
+  // The small links to sources behind a sentence or in a cell: they say just the name of the site, e.g.
+  // "github.com" or "arxiv". A link in the middle of a sentence is part of it.
+  function leaveSources(root) {
+    const isSource = (a) => {
+      const label = says(a).replace(/\s*\+\d+$/, '').toLowerCase().replace(/^www\./, '');
+      const host = (/^https?:\/\/(?:www\.)?([^/:?#]+)/i.exec(attr(a, 'href')) || [])[1];
+      return !!label && !!host && (label === host.toLowerCase() || host.toLowerCase().split('.').slice(0, -1).includes(label));
+    };
+    const blocksWith = new Map(); // block -> its sources
+    (function walk(n, home) {
+      if (n.nodeType === 3 || (n !== root && skipped(n))) return;
+      const at = n === root || BLOCK.has(tagOf(n)) ? n : home;
+      if (tagOf(n) === 'a' && isSource(n)) return void blocksWith.set(at, [...(blocksWith.get(at) || []), n]);
+      kids(n).forEach((c) => walk(c, at));
+    })(root, root);
+    for (const [home, list] of blocksWith) {
+      const parts = []; // the words of this block, in order, and its sources
+      (function walk(n) {
+        if (list.includes(n)) parts.push(n);
+        else if (n.nodeType === 3) parts.push(n.nodeValue);
+        else if (n === home || !skipped(n)) kids(n).forEach(walk);
+      })(home);
+      const text = (some) => some.filter((x) => typeof x === 'string').join('').trim();
+      for (const a of list) {
+        const i = parts.indexOf(a);
+        const [before, after] = [text(parts.slice(0, i)), text(parts.slice(i + 1))];
+        const ended = /[.!?:;)\]"\u201d]$/.test(before);
+        if (before && (after ? ended && /^[^\p{Ll}.,;:)]/u.test(after) : ended || within(a, root, (p) => /^(li|td|th)$/.test(tagOf(p))))) omit.add(a);
+      }
+    }
+  }
+
+  // plain: only the answer, without what the page adds to it.
+  function without(el, work, plain) {
+    omit = new Set(el ? [el] : []);
+    looking = !plain;
     try {
+      if (plain) {
+        leaveNotes(plain);
+        leaveSources(plain);
+      }
       return work();
     } finally {
       omit = null;
@@ -197,7 +292,7 @@
   function toText(node, leave, own) {
     typed = !!own;
     try {
-      return without(leave, () => markdown(node));
+      return without(leave, () => markdown(node), node);
     } finally {
       typed = false;
     }

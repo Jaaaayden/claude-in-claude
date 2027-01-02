@@ -5,6 +5,8 @@
   if (RH.ROLE !== 'top') return;
   const page = RH.page;
   const KEEP = 3; // frames kept alive. Each is a whole claude.ai page.
+  const SENDING = 30000; // ms a new chat may take to be made
+  const TYPED = 8000; // after that, typing in the box means that it was not sent
 
   let keys = RH.defaultKeys();
   let tray = []; // picked passages, from the chat on screen and from its side chats
@@ -92,6 +94,7 @@
   // --- side chats in frames ---------------------------------------------------------------------
   // frames: id -> { id, el, side, wait, open, used, gone, work, busy, model, clean, note, away }
   //   side: what frame.js offers, once that page runs. wait: resolves with it.
+  //   sent: when Send was pressed, until its answer starts.
   //   clean: its box holds our text only, so edits there are edits of the question.
   //   inProject: the project it is starting in. fell: that did not work, so it starts as a normal chat.
   const frames = new Map();
@@ -290,12 +293,19 @@
       lastFocus = el;
       sideFocusAt = Date.now();
       panel.closeMenu();
+      textMenu.close();
       const f = frameOf(el);
       if (f && isUp(f.id)) act.focusChat(f.id);
     },
-    more: () => openChats().length > 0,
+    more: (el) => canAdd(frameOf(el)?.id),
     few: () => few,
-    unpick: (passage) => act.unpick(passage),
+    // Highlighted text in a frame was clicked.
+    textMenu(el, { rect: r, ...on }) {
+      const o = el.getBoundingClientRect();
+      act.textMenu({ ...on, rect: { ...r, left: r.left + o.left, right: r.right + o.left, top: r.top + o.top, bottom: r.bottom + o.top } }, frameOf(el)?.id);
+    },
+    closeText: (el) => textAt === frameOf(el)?.id && textMenu.close(),
+    textKey: (name) => textKey(name),
     // A button on the selection in a frame.
     pill(el, what) {
       const f = frameOf(el);
@@ -322,6 +332,16 @@
       this.stir(el);
     },
 
+    // Send was pressed in a new chat. It counts as answering from now on, while claude.ai makes the chat.
+    sending(el) {
+      const f = frameOf(el);
+      if (!f || tree.nodes[f.id]?.url) return;
+      f.sent = Date.now();
+      cards.hush(); // the hint to press Send has done its work
+      setTimeout(() => this.stir(el), SENDING + 100); // nothing may change on the page if it fails
+      this.stir(el);
+    },
+
     // Something changed in a frame.
     stir(el) {
       const f = frameOf(el);
@@ -330,7 +350,11 @@
       const { page: there } = f.side;
       const now = there.answering();
       const was = busy.get(f.id);
-      if (now) busy.set(f.id, 'busy');
+      const came = f.sent && !now && there.messages().some((m) => m.role === 'assistant');
+      const failed = f.sent && !now && !came && (Date.now() - f.sent > SENDING || there.typedAt() - f.sent > TYPED);
+      if (now || came || failed) f.sent = 0;
+      if (now || f.sent) busy.set(f.id, 'busy');
+      else if (failed) busy.delete(f.id);
       else if (was === 'busy') inUse(f.id) ? busy.delete(f.id) : busy.set(f.id, 'new');
       if (sums.has(f.id)) lookForSummary(f, now);
       if (busy.get(f.id) !== was) {
@@ -429,7 +453,7 @@
 
   function draw() {
     panel.render({
-      chats: chats(), active, view, all, query, self, popped, busy, sums, tray: tray.length, keys, project, few, others: family().length > 1,
+      chats: chats(), active, view, all, query, self, popped, busy, sums, tray: tray.length, keys, project, few, others: family().length > 1, canAdd: canAdd(homeOfAll(tray, self)),
       groups: view === 'list' && all ? RH.groupsOf(tree, query) : [],
       paths: new Map(self ? panes.map((id) => [id, RH.pathOf(tree, id).slice(RH.pathOf(tree, self).length - 1)]) : []),
     });
@@ -443,7 +467,7 @@
   // Each page gets the passages that were picked in it: the chat on screen, and every loaded frame.
   const homeOf = (p, node) => p.in || (node ? node.parent : self);
   function drawMarks() {
-    const list = chats().flatMap((c) => c.passages.map((passage) => ({ id: c.id, n: c.n, name: RH.chatName(c), question: c.question, done: c.understood, passage, home: homeOf(passage, c) })));
+    const list = chats().flatMap((c) => c.passages.map((passage, i) => ({ id: c.id, i, n: c.n, name: RH.chatName(c), question: c.question, done: c.understood, passage, home: homeOf(passage, c) }))).filter((s) => !s.passage.quiet);
     const give = (m, id) => m.set({ tray: tray.filter((p) => homeOf(p) === id), sources: list.filter((s) => s.home === id), active: panel.isOpen() && view === 'chat' ? panes : [], states: busy });
     give(marks, self);
     for (const f of frames.values()) {
@@ -590,7 +614,10 @@
     if (popped.has(id) || blocked) return showPlace(id), false;
     const f = getFrame(id);
     const ready = !!(f.side && f.side.page.messageBox());
-    if (ready) f.el.inert = false;
+    if (ready) {
+      f.el.inert = false;
+      f.side.tidy(); // out of sight it could not measure anything
+    }
     panel.say(id, ready ? null : 'Loading \u201c' + nameOf(id) + '\u201d', [], true);
     return ready;
   }
@@ -695,7 +722,7 @@
       };
       step();
     },
-    menuRect: () => panel.menuRect(),
+    menuRect: () => textMenu.el()?.getBoundingClientRect() || panel.menuRect(),
     menuChanged: () => cards.placeNotes(),
     // Where messages go: the bottom of the main text. When the panel covers that, the side chat in use.
     noteArea() {
@@ -777,8 +804,11 @@
     project: () => project,
     projectHere,
     showProject: (from) => cards.showProject(from),
-    showGroup(id) {
-      cards.showGroup({ id, title: tree.nodes[id].title || nameOf(id), name: listName(id), main: mainName(id) });
+    // id null: the one in use, or the first that was sent.
+    showGroup(id, from = 'more') {
+      id = [id, active, ...chats().map((c) => c.id)].find((x) => x && tree.nodes[x]?.parent && tree.nodes[x].url);
+      if (!id) return;
+      cards.showGroup({ id, from, title: tree.nodes[id].title || nameOf(id), name: listName(id), main: mainName(id) });
     },
     useProject,
     turnProject: (on) => useProject(project.id, project.name, on),
@@ -822,6 +852,39 @@
       if (tray.length) act.showTray();
       else cards.close();
     },
+    // Highlighted text was clicked: what can be done with it, right there. at: in which side chat, if in one.
+    textMenu({ picked, sources, rect }, at = null) {
+      if (cards.name() === 'ask') return; // a question about it is being written
+      const spot = { getBoundingClientRect: () => rect, setAttribute() {}, focus: act.focusNow() };
+      textAt = at;
+      const ids = [...new Set(sources.map((s) => s.id))];
+      textMenu.open(spot, 'text', 'text', [
+        picked ? [
+          ['clear', 'Clear', '', () => act.unpick(picked)],
+          tray.length > 1 && ['clearAll', 'Clear all ' + tray.length + ' picked', '', () => act.clearTray()],
+          ['ask', 'Ask on the side', keys.ask, () => act.ask(at), 'About everything picked'],
+        ] : [],
+        ids.length ? [
+          ...ids.map((id) => ['open', 'Open side chat ' + sources.find((s) => s.id === id).n, '', () => openChat(id), '', nameOf(id) + (tree.nodes[id].question && tree.nodes[id].question !== nameOf(id) ? ': ' + tree.nodes[id].question : '')]),
+          ['quiet', picked ? 'Clear the underline' : 'Clear', '', () => act.quiet(sources), '', ids.length > 1 ? 'The side chats stay in the list' : 'The side chat stays in the list'],
+        ] : [],
+      ], { label: 'Highlighted text', start: true });
+    },
+    // Takes the underline and the number of these off the text.
+    async quiet(list) {
+      const set = async (on) => {
+        for (const id of new Set(list.map((s) => s.id))) await ask('note', { id, quiet: list.filter((s) => s.id === id).map((s) => s.i), on });
+        await refresh();
+      };
+      await set(true);
+      cards.undo('Cleared from the text', () => set(false));
+    },
+    // Its lines are underlined again.
+    async unquiet(id) {
+      await ask('note', { id, quiet: tree.nodes[id].passages.map((_, i) => i), on: false });
+      await refresh();
+      act.toSource(id);
+    },
     // One that was clicked in the text. Not while a question about it is being written.
     unpick(passage) {
       if (cards.name() === 'ask') return;
@@ -831,6 +894,9 @@
       setTray(tray.filter((_, j) => j !== i));
     },
     clearTray() {
+      const was = tray;
+      const from = chatKey();
+      if (was.length > 1) cards.undo('Cleared ' + RH.many(was.length, 'passage'), () => chatKey() === from && setTray([...was, ...tray]));
       setTray([]);
       cards.close();
     },
@@ -872,8 +938,8 @@
       const cut = !!whole && so.size > RH.SEED_MOST;
       asking = { passages, there };
       cards.showAsk({ spot, passages, subject, sizes, modes, first: pick, guess: !!so && !so.all, cut, few,
-        // A new user did not pick anything: nothing stays picked. When it was sent, the picks are gone anyway.
-        cancelled: () => few && none && setTray([]),
+        // Nothing was picked before: nothing stays picked. When it was sent, the picks are gone anyway.
+        cancelled: () => none && setTray([]),
       });
     },
     cut: (so, passages) => RH.cutChat(so, passages.map((p) => p.answer)),
@@ -912,10 +978,12 @@
     // Everything here only fills a message box.
     into(at = act.focused()) {
       const spot = act.spotOf(at);
+      const none = !tray.length;
       const passages = act.gather(at);
       if (!passages.length) return say('Select some text first, then press ' + (keys.into || 'Add'));
-      const from = at || self;
+      const from = homeOfAll(passages, at || self);
       const list = family().filter((c) => c.id !== from);
+      if (!list.length && none) setTray([]);
       if (!list.length) return say('No side chat to add to yet: press ' + (keys.ask || 'Ask') + ' to open one');
       if (list.length === 1) return deliver(list[0].id, passages);
       cards.showPicker({
@@ -928,7 +996,7 @@
       const list = family().filter((c) => c.id !== to);
       if (!to || !list.length) return say('Linking needs two side chats, e.g. Algebra and Geometry');
       cards.showPicker({
-        title: 'Link into \u201c' + nameOf(to) + '\u201d', hint: 'A number or Enter picks one', rows: list, first: null, by: () => panel.anchor('more', to),
+        title: 'Add to \u201c' + nameOf(to) + '\u201d from', hint: 'A number or Enter picks one', rows: list, first: null, by: () => panel.anchor('more', to),
         what: [['passages', 'Its question and passages'], ['answer', 'Its latest answer']],
         done: (id, what) => (cards.close(true), bringIn(to, id, what)),
       });
@@ -1146,6 +1214,11 @@
   // All side chats of the conversation on screen, also when that is itself a side chat.
   const family = () => (self ? RH.sideChats(tree, RH.rootOf(tree, self)).filter((c) => !c.understood) : []);
 
+  // Where all of these were picked, else `other`.
+  const homeOfAll = (passages, other) => (passages.length && passages.every((p) => homeOf(p) === homeOf(passages[0])) ? homeOf(passages[0]) : other);
+  // Is there a side chat to add something from chat `from` to?
+  const canAdd = (from) => family().some((c) => c.id !== from);
+
   // Is the page in that frame still side chat `id`? For meant() in page.js.
   const isStill = (id, side) => () => {
     const node = tree.nodes[id];
@@ -1223,7 +1296,7 @@
       if (!answer) return say('No answer to read in \u201c' + nameOf(id) + '\u201d yet', { bad: true });
     }
     const text = RH.buildLink({ subject, question, passages, answer });
-    const go = (a) => put(to, text, answer ? [] : passages, '\u201c' + nameOf(id) + '\u201d linked', () => go(aimNow()), a);
+    const go = (a) => put(to, text, answer ? [] : passages, '\u201c' + nameOf(id) + '\u201d added', () => go(aimNow()), a);
     await go(aim);
   }
   // A takeaway from side chat `from` goes into the message box of the main chat: the one the person was in
@@ -1251,11 +1324,11 @@
 
   // Says what became of a text. name: where it should go. again: puts it there after all, once they have
   // stopped typing. Returns true if it is there.
-  async function tellFilled(how, text, what, { buttons = [], name = 'that chat', again } = {}) {
+  async function tellFilled(how, text, what, { buttons = [], name = 'that chat', again, where: box = '' } = {}) {
     if (how === null) return false;
     if (['filled', 'after-draft', 'there'].includes(how)) {
       const where = how === 'after-draft' ? ' below the text already there' : how === 'there' ? ' already' : '';
-      say(what + where + ': check it, then press Send', { ms: 7000, buttons });
+      say(what + where + ': check it, then press Send' + box, { ms: 7000, buttons });
       return true;
     }
     if (how === 'moved') return lost(name.startsWith('\u201c') ? name + ' shows another chat now, so nothing was added' : MOVED, text);
@@ -1269,13 +1342,14 @@
   }
   // fell: the project it should have started in.
   const filled = (how, seed, id, fell) => {
+    const box = id === self ? '' : ' in the side chat'; // this message stands above another message box
     const part = partly && partly.id === id ? ' with ' + RH.many(partly.n, 'message') + ' of the chat, not all of it' : '';
     if (part) partly = null;
     if (fell && (how === 'filled' || how === 'after-draft')) {
-      say(cap(RH.projectLabel(fell)) + ' could not be opened, so \u201c' + nameOf(id) + '\u201d is a normal chat' + part + ': check it, then press Send', { ms: 12000, buttons: [['Check the project', () => cards.showProject('more')]] });
+      say(cap(RH.projectLabel(fell)) + ' could not be opened, so \u201c' + nameOf(id) + '\u201d is a normal chat' + part + ': check it, then press Send' + box, { ms: 12000, buttons: [['Check the project', () => cards.showProject('more')]] });
       return true;
     }
-    return tellFilled(how, seed, (tree.nodes[id]?.subject ? 'Question about ' + tree.nodes[id].subject : 'Your question') + ' added' + part);
+    return tellFilled(how, seed, (tree.nodes[id]?.subject ? 'Question about ' + tree.nodes[id].subject : 'Your question') + ' added' + part, { where: box });
   };
 
   // --- the project new side chats start in ------------------------------------------------------
@@ -1331,7 +1405,7 @@
     const main = page.rawTitle();
     if (lines.tree !== tree || lines.main !== main) {
       const of = new Map();
-      for (const n of Object.values(tree.nodes)) if (n.parent && n.url) of.set(RH.chatId(RH.chatKey(n.url, RH.CHAT_PATH)), RH.ofMain(mainName(n.id)));
+      for (const n of Object.values(tree.nodes)) if (n.parent && n.url) of.set(RH.chatId(RH.chatKey(n.url, RH.CHAT_PATH)), RH.shortMain(mainName(n.id)));
       lines = { tree, main, of };
     }
     return lines.of.get(chat) || null;
@@ -1359,10 +1433,16 @@
   }
 
   // --- parts ------------------------------------------------------------------------------------
-  const marks = RH.makeMarks(shadow, (id, from) => act.toggleChat(id, from), (passage) => act.unpick(passage));
+  const marks = RH.makeMarks(shadow, (id, from) => act.toggleChat(id, from), (on) => act.textMenu(on), () => textAt === null && textMenu.close());
+  const over = RH.h('div', { class: 'on-text' });
+  shadow.append(over);
+  over.addEventListener('mousedown', (e) => e.preventDefault()); // the keys stay where they are
+  const textMenu = RH.makeMenu(over, () => cards.placeNotes());
+  let textAt = null; // the side chat whose text it is on, null for this page
+  addEventListener('resize', () => textMenu.close());
   const panel = RH.makePanel(shadow, panelAct);
   const cards = RH.makeCards(shadow, act);
-  const pill = RH.makePill(shadow, () => chrome.runtime?.id && !cards.name() && { keys, few, more: openChats().length > 0, back: !!(self && tree.nodes[self]?.parent) }, (what) => act[what](null));
+  const pill = RH.makePill(shadow, () => chrome.runtime?.id && !cards.name() && { keys, few, more: canAdd(self), back: !!(self && tree.nodes[self]?.parent) }, (what) => act[what](null));
 
   // --- arriving at a chat -----------------------------------------------------------------------
   let path = null;
@@ -1453,6 +1533,7 @@
     const hit = RH.actionFor(name, keys);
     if (!hit) return false;
     pill.hide();
+    textMenu.close();
     if (repeat && !['next', 'prev'].includes(hit.id)) return true;
     if (!alive()) return true;
     // In its own window a side chat has its own text first: what is selected there goes back.
@@ -1463,6 +1544,15 @@
       source: () => act.source(at), next: () => act.step(1), prev: () => act.step(-1), nth: () => act.nth(hit.n), map: act.toggleList, panel: act.toggle,
     })[hit.id]();
     return true;
+  }
+
+  // A key pressed on the page or in a side chat while the menu on its text is open: the arrows go into the menu, Esc
+  // closes it, and any other key is for the page, so the menu goes. Esc also closes our card. True when it was used.
+  function textKey(name) {
+    if (!textMenu.now()) return name === 'Escape' && !!cards.name() && (cards.close(), true);
+    if (!/^(Arrow(Up|Down)|Escape)$/.test(name)) return textMenu.close(), false;
+    window.focus();
+    return textMenu.key({ key: name, composedPath: () => [null] });
   }
 
   // On window, at document_start, so this runs before the page's own shortcuts.
@@ -1476,7 +1566,11 @@
     } else if (inside) {
       e.stopImmediatePropagation(); // typing in our parts must not reach the page
       if ([cards.dock, cards.notes].some((x) => e.composedPath().includes(x))) cards.key(e);
+      else if (e.composedPath().includes(over)) textMenu.key(e) && e.preventDefault();
       else if (e.composedPath().includes(panel.el)) panel.key(e);
+    } else if (textKey(e.key)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
     }
   }, true);
   for (const type of ['keypress', 'keyup']) {

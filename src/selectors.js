@@ -86,8 +86,8 @@
     listLink: {
       what: "Chats in Claude's own list (side chats get a line there)",
       absent: true,
-      verified: false,
-      seen: 'guess: any link to a chat, outside the messages',
+      verified: '2026-12-30',
+      seen: 'live: side chats in the sidebar get their line',
       css: ['a[href*="/chat/"], a[href*="/task/"], a[href*="/cowork/"]'],
     },
     darkMode: {
@@ -128,12 +128,17 @@
       '[contenteditable="true"]', 'textarea', '[data-testid="model-selector-dropdown"]', '[data-testid^="chat-input"]', '[data-testid="assistant-message"]',
       '[data-testid="user-message"]', '[role="alert"]', '[role="alertdialog"]', '[role="dialog"]', '[role="menu"]', '[role="listbox"]', '[role="status"]:not(:empty)', '[aria-live]:not(:empty)',
     ],
+    // A card with only this to say waits until it says more (from a screenshot, 2026-12-30).
+    loading: /^loading\W*$/i,
     // A short text with one of these words may be a notice, e.g. "Limit reached, resets at 3 pm".
     notice: /limit|upgrade|reset|error|wrong|fail|unavailable|unable|couldn|can['\u2019]?t|cannot|try again|offline|warning|expired|sign in|log in|\busage\b/i,
   };
 
   // The first line of every answer, for screen readers only: "Claude responded: ..." (live, 2026-12-27).
   RH.HIDDEN_LEAD = /^\s*(?:Claude responded|You said)\b/i;
+
+  // The first words on the buttons of claude.ai's own bar on a selection (live, 2026-12-30, from screenshots).
+  RH.SELECTION_BAR = /^(Reply|Read aloud)\b/i;
 
   // The address of a saved chat, and of a new one.
   RH.CHAT_PATH = /^\/(?:chat|task|cowork|project\/[\w-]+\/chat)\/[\w-]{8,}/;

@@ -257,8 +257,8 @@
       if (s.tray) {
         redraw(strip, () => [
           h('button', { class: 'plain count', 'data-key': 't', onclick: () => act.showTray() }, many(s.tray, 'passage') + ' picked'),
-          h('button', { class: 'plain', 'data-key': 'c', 'data-do': 'clear', title: 'Unpicks them all. For one, click it in the text', onclick: () => act.clearTray() }, 'Clear'), h('span', { class: 'grow' }),
-          s.chats.some((c) => !c.understood) || s.others ? h('button', { 'data-key': 'i', 'data-do': 'into', title: 'Adds them to a side chat you have', onclick: () => act.into() }, 'Add to\u2026', s.keys.into && !s.few ? h('kbd', {}, s.keys.into) : '') : '',
+          h('button', { class: 'plain', 'data-key': 'c', 'data-do': 'clear', title: 'Unpicks them all. For one, click it in the text', onclick: () => act.clearTray() }, s.tray > 1 ? 'Clear all' : 'Clear'), h('span', { class: 'grow' }),
+          s.canAdd ? h('button', { 'data-key': 'i', 'data-do': 'into', title: 'Adds them to a side chat you have', onclick: () => act.into() }, 'Add to\u2026', s.keys.into && !s.few ? h('kbd', {}, s.keys.into) : '') : '',
           h('button', { 'data-key': 'a', 'data-do': 'ask', title: 'Asks about them in a new side chat', onclick: () => act.ask() }, 'Ask', s.keys.ask && !s.few ? h('kbd', {}, s.keys.ask) : ''),
         ]);
       }
@@ -272,13 +272,14 @@
     const rowsBox = h('div', { class: 'rows', role: 'tree', 'aria-label': 'Side chats' });
     const scope = h('div', { class: 'scope', role: 'group', 'aria-label': 'Which side chats' });
     const projectButton = h('button', { class: 'plain where', 'data-do': 'project', onclick: () => act.showProject('project') });
+    const groupButton = h('button', { class: 'plain where', 'data-do': 'group', title: 'Keeps side chats with their main chat in Claude\u2019s own list', onclick: () => act.showGroup(null, 'group') }, 'Group in Claude\u2019s list');
     const optionsButton = h('button', { class: 'plain', 'data-do': 'options', 'aria-haspopup': 'menu', onclick: () => menu.open(optionsButton, 'options', 'list', [
       [['few', state.few ? 'Show all buttons' : 'Show fewer buttons', '', () => act.setFew(!state.few), '', state.few ? 'e.g. Pick, Source and Use in main chat' : 'The rest moves into the \u22ef menus']],
       [['keys', 'Hotkeys', '', () => act.showKeys()],
         !(state.project && state.project.on) && ['project', 'Start new ones in a project', '', () => act.showProject('options')],
         ['check', 'Check this page', '', () => act.showCheck(), 'What Rabbit Hole finds on it']],
     ], { label: 'Options' }) }, 'Options');
-    list.append(h('div', { class: 'top' }, scope, search), rowsBox, h('div', { class: 'foot' }, projectButton, h('span', { class: 'grow' }), optionsButton));
+    list.append(h('div', { class: 'top' }, scope, search), rowsBox, h('div', { class: 'foot' }, projectButton, groupButton, h('span', { class: 'grow' }), optionsButton));
 
     let scopeWas = null;
     const groupsNow = () => (state.all ? state.groups : state.chats.length ? [{ chat: null, rows: state.chats }] : []);
@@ -290,6 +291,7 @@
       if (!rows.some((r) => r.id === picked)) picked = (rows.find((r) => r.id === s.active) || rows[0] || {}).id || null;
       search.hidden = !s.all;
       projectButton.hidden = !(s.project && s.project.on);
+      groupButton.hidden = !projectButton.hidden || !s.chats.some((c) => c.url);
       if (!projectButton.hidden) projectButton.textContent = 'New ones start in ' + RH.projectLabel(s.project);
       if (search.value !== s.query) search.value = s.query;
       redraw(scope, () => [['This conversation', false], ['All conversations', true]].map(([label, all]) =>
@@ -301,7 +303,7 @@
         if (!rows.length) {
           return [s.all && s.query
             ? h('p', { class: 'hint' }, 'Nothing found for \u201c' + s.query + '\u201d')
-            : h('p', { class: 'hint' }, 'No side chats here yet. Select a line in the chat, then click Ask or press ', h('kbd', {}, RH.keyLabel('ask', s.keys)), '.')];
+            : h('p', { class: 'hint' }, 'No side chats here yet. Select a line in the chat, then click \u201cAsk on the side\u201d or press ', h('kbd', {}, RH.keyLabel('ask', s.keys)), '.')];
         }
         return groupsNow().flatMap((g) => [
           g.chat && h('button', { class: 'group', 'data-key': 'g' + g.chat.id, title: 'Go to this conversation', onclick: () => act.toConversation(g.chat.id) },
@@ -314,7 +316,7 @@
     function row(r) {
       const s = state;
       const on = r.id === picked;
-      const word = r.understood ? 'Done' : s.popped.has(r.id) ? 'In a window' : s.busy.get(r.id) ? WORD[s.busy.get(r.id)] : ids.includes(r.id) ? 'Open' : r.url ? '' : 'Not sent';
+      const word = r.understood ? 'Done' : s.popped.has(r.id) ? 'In a window' : s.busy.get(r.id) ? WORD[s.busy.get(r.id)] : !r.url ? 'Not sent' : ids.includes(r.id) ? 'On show' : '';
       const acts = on && [
         h('button', { 'data-key': 'o' + r.id, onclick: () => act.open(r.id, {}) }, 'Open', h('kbd', {}, 'Enter')),
         h('button', { 'data-key': 's' + r.id, onclick: () => act.toSource(r.id) }, 'Source', h('kbd', {}, 'J')),
@@ -398,12 +400,12 @@
       covers: () => shown && !!size.dim, // the chat behind cannot be used
       focusTab: () => (tabs.querySelector('[aria-current=true]') || closeButton).focus(),
       about: () => size.side + ' ' + size.width + ' x' + size.cols,
-      // The button a card belongs to: 'options' or 'project' in the list, 'count', 'into' or 'ask' in the row of
+      // The button a card belongs to: 'options', 'project' or 'group' in the list, 'count', 'into' or 'ask' in the row of
       // picked passages, else the menu button of side chat `id`. What is not on show gives way to the button
       // for the list.
       anchor(what, id) {
         if (!shown) return null;
-        const at = { options: optionsButton, project: projectButton, count: strip.querySelector('.count'), into: strip.querySelector('[data-do=into]'), ask: strip.querySelector('[data-do=ask]') }[what] || panes.headButton(id, 'more');
+        const at = { options: optionsButton, project: projectButton, group: groupButton, count: strip.querySelector('.count'), into: strip.querySelector('[data-do=into]'), ask: strip.querySelector('[data-do=ask]') }[what] || panes.headButton(id, 'more');
         const on = [at, listButton, panes.headButton(state && state.active, 'more')].find((x) => x && x.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true }));
         return on ? on.getBoundingClientRect() : null;
       },

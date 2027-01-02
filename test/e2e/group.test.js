@@ -73,11 +73,13 @@ test('in Claude\u2019s own list a side chat says whose it is, and nothing else t
   await listed(main, [[at, 'Popularity of AI harness repos'], [trip, 'Trip plan'], [at, 'In a low row', 'low'], [at, 'Subchat of Math: renamed']]);
   await main.waitForTimeout(600);
   await shot(main, '97-in-claudes-list');
-  const of = '"Subchat of Math study guide"';
+  const of = '"\u21b3\u00a0Math study guide"';
   const one = await line(main, 0);
-  assert.deepEqual([one.text, one.below, one.high > 28], ['Popularity of AI harness repos', of, true]);
+  const look = await main.evaluate(() => { const s = getComputedStyle(document.querySelector('#test-list a span'), '::after'); return [parseFloat(s.fontSize), parseFloat(s.opacity)]; });
+  assert.ok(look[0] <= 10 && look[1] <= 0.5, 'small and faint: ' + look);
+  assert.deepEqual([one.text, one.below, one.high > 26], ['Popularity of AI harness repos', of, true]);
   assert.deepEqual((({ below, before }) => [below, before])(await line(main, 1)), ['none', 'none']);
-  assert.deepEqual((({ below, before }) => [below, before.startsWith('"Subchat ')])(await line(main, 2)), ['none', true], 'no room for a second line');
+  assert.deepEqual((({ below, before }) => [below, before.startsWith('"\u21b3')])(await line(main, 2)), ['none', true], 'no room for a second line');
   assert.deepEqual((({ below, before }) => [below, before])(await line(main, 3)), ['none', 'none'], 'it says so itself');
   // The page draws its list again, and shows another chat in the same place.
   await listed(main, [[trip, 'Trip plan'], [at, 'Popularity of AI harness repos']]);

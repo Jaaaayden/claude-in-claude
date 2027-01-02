@@ -29,9 +29,9 @@ That is all a new user sees. The rest is one click away, behind "⋯" on a selec
 - **Side chats of side chats**: select a line in a side chat and click "Ask on the side" there. Its number is 1.1.
 - **How much goes along**: "Claude also reads" in the question card, from just the selection to the whole chat. Open it
   to see that part outlined on the page.
-- **Several passages at once**: "⋯ > Pick" or Alt+A, e.g. one line from Algebra and one from Geometry. Click a picked
-  passage to unpick it, or "Clear" for all.
-- **Its lines**: "⋯ > Show its lines" jumps to what a side chat is about. "Back to side chat" or Alt+S brings you back.
+- **Several passages at once**: "⋯ > Pick" or Alt+A, e.g. one line from Algebra and one from Geometry. Click
+  highlighted text for a small menu, e.g. "Clear" or "Open" the side chat it belongs to.
+- **Its lines**: "Source" jumps to what a side chat is about. "Back to side chat" or Alt+S brings you back.
 - **In the same menu**: mark it as done, add from another side chat, show only this one, open it in its own window, or
   remove it from the list.
 
@@ -53,12 +53,12 @@ the text for you.
 
 ### In Claude's own list
 
-Claude names a side chat by itself, e.g. "Popularity of AI harness repos". While Rabbit Hole is on, a line under that
-name says whose it is: "Subchat of Partial results in AI harness repos". It is only drawn in your browser.
+Claude names a side chat by itself, e.g. "Popularity of AI harness repos". While Rabbit Hole is on, a small
+line under that name says whose it is: "↳ Partial results in AI harness repos". It is only drawn in your browser.
 
-To make it the real name, click the dots next to it there and choose **Rename**: "Subchat of Math study guide: Roots"
-fills itself in. Keep it, change it or undo it, then press Enter. Claude's new look can also **Move to section**.
-"⋯ > Its name in Claude's list" shows both names, to copy.
+To group them there, click the dots next to one and choose **Move to section**: one section for each main chat. Without
+sections choose **Rename**: "Subchat of Math study guide: Roots" fills itself in. Keep it, change it or undo it, then
+press Enter. "Group in Claude's list", in our list and in the "⋯" of a side chat, shows both names, to copy.
 
 If you have a classic Claude project (one without a "Project coordinator"), new side chats can start in it: List >
 Options > "Start new ones in a project". The new projects are a conversation of their own and cannot hold chats.

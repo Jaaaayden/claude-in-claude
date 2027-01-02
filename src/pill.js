@@ -33,6 +33,14 @@
     shadow.append(el);
 
     const hide = () => ((el.hidden = true), (wide = false));
+    // The second click of a double click: the button is gone by then, and the page would take the keys.
+    function swallow() {
+      const until = performance.now() + 450;
+      const done = new AbortController();
+      const eat = (e) => performance.now() < until && e.isTrusted && e.detail > 1 && (e.preventDefault(), e.stopImmediatePropagation());
+      for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) addEventListener(type, eat, { capture: true, signal: done.signal });
+      setTimeout(() => done.abort(), 450);
+    }
     function button(label, key, what, title) {
       const b = document.createElement('button');
       b.textContent = label;
@@ -43,7 +51,7 @@
         k.textContent = key;
         b.append(k);
       }
-      b.addEventListener('click', () => (hide(), go(what)));
+      b.addEventListener('click', () => (hide(), swallow(), go(what)));
       return b;
     }
 
@@ -51,12 +59,15 @@
     // buttons, and whatever else is there. solid: rects of those buttons.
     const NEAR = 6;
     let solid = [];
+    let bars = []; // those that are the page's own bar on the selection
     function findSolid() {
       const seen = (e) => e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
       solid = [...document.querySelectorAll('button, [role=button], [role=toolbar], [role=menu]')].filter((e) => {
         const r = e.getBoundingClientRect();
         return r.width && r.bottom > 0 && r.top < innerHeight && seen(e);
-      }).map(floats).filter(Boolean);
+      }).map((e) => ({ e, r: floats(e) })).filter((x) => x.r);
+      bars = solid.filter(({ e, r }) => RH.SELECTION_BAR.test(e.textContent.trim()) && r.height < 80).map((x) => x.r);
+      solid = solid.map((x) => x.r);
     }
     function inTheWay(left, top, width, height) {
       const hit = solid.find((r) => r.left < left + width + NEAR && r.right > left - NEAR && r.top < top + height + NEAR && r.bottom > top - NEAR);
@@ -81,22 +92,31 @@
       return null;
     }
 
-    // Under the selection, else above it, else at the edge of a selection that fills the view: the first place
-    // where nothing of the page is in the way. To the right end of it first, then to the right and left edge.
+    // Beside the page's own bar, in line with it, so that the two are one row. Without it, or without room:
+    // under the selected text, else above it, else at the edge of a selection that fills the view. It takes the
+    // first place where nothing of the page is in the way.
     let range = null;
+    let bar = null; // the page's own bar, when we last looked
     function place() {
       const area = RH.page.viewArea();
-      const lines = [...range.getClientRects()].filter((r) => r.width > 1 && r.bottom > area.top && r.top < area.bottom);
+      const lines = RH.page.textRects(range, area);
       if (!lines.length) return false;
       const { width, height } = el.getBoundingClientRect();
       const low = Math.max(...lines.map((r) => r.bottom));
       const high = Math.min(...lines.map((r) => r.top));
-      const fit = (x) => Math.max(8, Math.min(Math.min(innerWidth, area.right) - width - 8, x));
+      const end = Math.min(innerWidth, area.right) - width - 8;
+      const fit = (x) => Math.max(8, Math.min(end, x));
       const across = [lines[lines.length - 1].right - width / 2, Math.max(...lines.map((r) => r.right)) - width, Math.min(...lines.map((r) => r.left))].map(fit);
       const down = [low + 8, high - height - 8, area.bottom - height - 10, area.top + 10].filter((y) => y >= area.top + 4 && y + height <= area.bottom - 4);
-      const spots = down.flatMap((top) => across.map((left) => ({ left, top })));
-      if (!spots.length) return false;
       findSolid();
+      bar = bars.filter((r) => r.bottom > high - 90 && r.top < low + 90).sort((a, b) => Math.abs(a.bottom - high) - Math.abs(b.bottom - high))[0] || null;
+      const beside = !bar ? [] : [
+        { left: bar.right + 8, top: (bar.top + bar.bottom - height) / 2 },
+        { left: bar.left - 8 - width, top: (bar.top + bar.bottom - height) / 2 },
+        { left: fit(bar.left), top: bar.top - 8 - height },
+      ].filter((s) => s.left >= 8 && s.left <= end && s.top >= 4);
+      const spots = [...beside, ...down.flatMap((top) => across.map((left) => ({ left, top })))];
+      if (!spots.length) return false;
       let spot = spots.find((s) => !inTheWay(s.left, s.top, width, height));
       if (!spot) { // go down past what is there
         spot = spots[0];
@@ -116,8 +136,9 @@
       again = [120, 400, 1000].map((ms) => setTimeout(() => {
         if (el.hidden) return;
         const r = el.getBoundingClientRect();
+        const had = !!bar;
         findSolid();
-        if (inTheWay(r.left, r.top, r.width, r.height)) place();
+        if (inTheWay(r.left, r.top, r.width, r.height) || had !== bars.length > 0) place();
       }, ms));
     }
 
